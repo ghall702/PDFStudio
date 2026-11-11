@@ -233,7 +233,15 @@ public static class ViewportPlanner
             ? new RectD(viewport.X, viewport.Y - behind, viewport.Width, viewport.Height + ahead + behind)
             : new RectD(viewport.X, viewport.Y - ahead, viewport.Width, viewport.Height + ahead + behind);
         var visibleSet = plan.Pages.Select(d => d.PageIndex).ToHashSet();
-        foreach (var i in layout.PagesIn(pre))
+        var candidates = layout.PagesIn(pre).ToList();
+        // Always include the page after (and before) the visible ones, however tall the pages are.
+        if (visibleSet.Count > 0)
+        {
+            int next = visibleSet.Max() + 1, prev = visibleSet.Min() - 1;
+            if (next < pages.Count && layout.IsShown(next) && !candidates.Contains(next)) candidates.Add(next);
+            if (prev >= 0 && layout.IsShown(prev) && !candidates.Contains(prev)) candidates.Add(prev);
+        }
+        foreach (var i in candidates)
         {
             if (visibleSet.Contains(i)) continue;
             var p = pages[i];

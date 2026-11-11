@@ -44,6 +44,13 @@ public sealed unsafe class UndoManager
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Forgets all history (e.g. for a freshly generated document).</summary>
+    public void ClearHistory()
+    {
+        lock (_undo) { _undo.Clear(); _redo.Clear(); _savedDepth = 0; _savedStateUnreachable = false; }
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Records an edit that has already been applied.</summary>
     public void Push(IUndoableEdit edit)
     {
