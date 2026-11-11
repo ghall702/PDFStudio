@@ -54,6 +54,9 @@ public sealed unsafe partial class PdfDocument : IDisposable
     private IntPtr _formInfo;
     private bool _disposed;
 
+    private static long _nextId;
+    /// <summary>Process-unique id (render cache keys).</summary>
+    public long Id { get; } = Interlocked.Increment(ref _nextId);
     public string? FilePath { get; private set; }
     public string DisplayName { get; set; } = "Untitled document";
     public bool IsDirty => Undo.IsDirty || _forcedDirty;

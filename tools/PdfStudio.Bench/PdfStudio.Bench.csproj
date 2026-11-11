@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless performance harness: generates large PDFs and measures open/render/scroll/memory behaviour of the
+       same engine the app uses. Runs on Windows (CI) and Linux. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PdfStudio.Core\PdfStudio.Core.csproj" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="158.0.8125" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="158.0.8125" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.1" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
+  </ItemGroup>
+</Project>

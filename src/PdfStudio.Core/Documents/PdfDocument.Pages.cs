@@ -6,6 +6,17 @@ namespace PdfStudio.Core.Documents;
 /// <summary>Page organisation: move, insert, import, delete, rotate, duplicate, reverse, extract, crop, resize.</summary>
 public sealed unsafe partial class PdfDocument
 {
+    /// <summary>Registers a page appended by a builder (no undo).</summary>
+    internal void AppendRegistryPage(float w, float h)
+    {
+        lock (_pages) _pages.Add(new PageInfo(w, h));
+        _forcedDirty = true;
+        RaiseChanged(PageChangeKind.Structure);
+    }
+
+    /// <summary>Re-reads the page list from PDFium (after operations that bypass the registry).</summary>
+    internal void ReloadRegistry() { RebuildPageRegistry(); RaiseChanged(PageChangeKind.Reset); }
+
     // ---- raw helpers (gate held; registry NOT updated) ----
 
     internal void RemovePageRaw(int index)
