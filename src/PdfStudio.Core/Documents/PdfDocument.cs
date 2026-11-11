@@ -49,7 +49,7 @@ public sealed unsafe partial class PdfDocument : IDisposable
     private PdfByteSource? _source;
     private readonly List<PageInfo> _pages = new();
     private readonly LinkedList<(long key, IntPtr page, IntPtr textPage)> _openPages = new();
-    private const int MaxOpenPages = 12;
+    private const int MaxOpenPages = 6;
     private IntPtr _form;
     private IntPtr _formInfo;
     private bool _disposed;
@@ -208,6 +208,7 @@ public sealed unsafe partial class PdfDocument : IDisposable
             }
         }
         var page = FPDF_LoadPage(_doc, index);
+        Interlocked.Increment(ref _pagesLoadedSinceRecycle);
         if (page == IntPtr.Zero) throw new InvalidOperationException($"Page {index + 1} could not be loaded: {PdfiumLibrary.DescribeLastError()}");
         if (_form != IntPtr.Zero) FORM_OnAfterLoadPage(page, _form);
         _openPages.AddFirst((key, page, IntPtr.Zero));
@@ -242,6 +243,51 @@ public sealed unsafe partial class PdfDocument : IDisposable
             if (n.Value.textPage != IntPtr.Zero) { FPDFText_ClosePage(n.Value.textPage); n.Value = (key, n.Value.page, IntPtr.Zero); }
             return;
         }
+    }
+
+    private long _pagesLoadedSinceRecycle;
+    public int RecycleCount { get; private set; }
+
+    /// <summary>
+    /// Rough size of file data PDFium has pulled into memory (it keeps stream data once read): pages loaded since
+    /// the last recycle × average bytes per page.
+    /// </summary>
+    public long EstimatedRetainedBytes => PageCount == 0 ? 0 : Interlocked.Read(ref _pagesLoadedSinceRecycle) * (FileSize / Math.Max(1, PageCount));
+
+    /// <summary>True when the PDFium handle can be reopened without losing anything (no in-memory edits).</summary>
+    public bool CanRecycle => _source is FileByteSource && !Undo.CanUndo && !Undo.CanRedo && !IsDirty && !_disposed;
+
+    /// <summary>
+    /// Returns PDFium's retained file data to the OS by closing and reopening the document on the same file
+    /// handle (≈ 15 ms even for 800 MB files). Page keys/versions are unchanged, so render caches stay valid.
+    /// Does nothing if the document has unsaved edits or the estimate is below <paramref name="thresholdBytes"/>.
+    /// </summary>
+    public bool MaybeRecycle(long thresholdBytes, GatePriority priority = GatePriority.Background)
+    {
+        if (EstimatedRetainedBytes < thresholdBytes || !CanRecycle) return false;
+        using var g = PdfiumGate.Enter(priority);
+        if (!CanRecycle) return false;
+        var pw = PdfStrings.Utf8Z(Password);
+        IntPtr fresh;
+        fixed (byte* p = pw) fresh = FPDF_LoadCustomDocument(_source!.Access, Password is null ? null : p);
+        if (fresh == IntPtr.Zero) return false;
+        CloseAllPages();
+        CloseFonts();
+        if (_form != IntPtr.Zero) { FPDFDOC_ExitFormFillEnvironment(_form); _form = IntPtr.Zero; }
+        if (_formInfo != IntPtr.Zero) { NativeMemory.Free((void*)_formInfo); _formInfo = IntPtr.Zero; }
+        FPDF_CloseDocument(_doc);
+        _doc = fresh;
+        InitForms();
+        Interlocked.Exchange(ref _pagesLoadedSinceRecycle, 0);
+        RecycleCount++;
+        return true;
+    }
+
+    /// <summary>Releases parsed page data held by PDFium (call when idle or under memory pressure).</summary>
+    public void ReleasePageCache()
+    {
+        using var g = PdfiumGate.Enter(GatePriority.Background);
+        if (!_disposed) CloseAllPages();
     }
 
     internal void CloseAllPages()
@@ -448,14 +494,14 @@ public sealed class SaveOptions
 
 public sealed class RenderOptions
 {
-    public int Flags { get; init; } = FlagAnnot | FlagLcdText;
+    public int Flags { get; init; } = FlagAnnot | FlagLcdText | FlagRenderLimitedImageCache;
     public bool Progressive { get; init; } = true;
     public bool DrawForms { get; init; } = true;
     /// <summary>BGRA as 0xAARRGGBB.</summary>
     public uint PaperColor { get; init; } = 0xFFFFFFFF;
 
-    public static readonly RenderOptions Display = new() { Flags = FlagAnnot | FlagLcdText };
-    public static readonly RenderOptions Thumbnail = new() { Flags = FlagAnnot, Progressive = false };
+    public static readonly RenderOptions Display = new() { Flags = FlagAnnot | FlagLcdText | FlagRenderLimitedImageCache };
+    public static readonly RenderOptions Thumbnail = new() { Flags = FlagAnnot | FlagRenderLimitedImageCache, Progressive = false };
     public static readonly RenderOptions Export = new() { Flags = FlagAnnot, Progressive = false };
     public static readonly RenderOptions Print = new() { Flags = FlagAnnot | FlagPrinting, Progressive = false };
     public static RenderOptions Grayscale(RenderOptions o) => new() { Flags = o.Flags | FlagGrayscale, Progressive = o.Progressive, DrawForms = o.DrawForms };

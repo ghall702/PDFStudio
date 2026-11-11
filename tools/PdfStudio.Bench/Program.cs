@@ -16,6 +16,7 @@ return args.FirstOrDefault() switch
     "gen-photos" => Gen.Photos(args[1], int.Parse(args[2])),
     "gen-text" => Gen.Text(args[1], int.Parse(args[2])),
     "run" => Bench.Run(args[1], args.Length > 2 ? args[2] : null),
+    "mem" => Bench.MemoryGrowth(args[1], args.Contains("--recycle")),
     _ => Usage(),
 };
 
@@ -219,6 +220,24 @@ static class Bench
         };
         cache.Bitmaps.Clear();
         return res;
+    }
+
+    /// <summary>Working set while visiting every page (thumbnail-size renders) to find document-level retention.</summary>
+    public static int MemoryGrowth(string path, bool recycle)
+    {
+        var proc = Process.GetCurrentProcess();
+        long baseline = Mem(proc);
+        using var doc = PdfDocument.Open(path);
+        for (int i = 0; i < doc.PageCount; i++)
+        {
+            using (doc.RenderPage(i, 0.25, RenderOptions.Thumbnail, GatePriority.Background)) { }
+            if (recycle) doc.MaybeRecycle(MemoryBudget.PdfiumRetainedBytes);
+            if (i % 100 == 99) Console.WriteLine($"after {i + 1} pages: +{MB(Mem(proc) - baseline)} MB (recycled {doc.RecycleCount}×)");
+        }
+        doc.ReleasePageCache();
+        GC.Collect(); GC.WaitForPendingFinalizers();
+        Console.WriteLine($"after closing page handles: +{MB(Mem(proc) - baseline)} MB");
+        return 0;
     }
 
     static long Mem(Process p) { p.Refresh(); return p.WorkingSet64; }

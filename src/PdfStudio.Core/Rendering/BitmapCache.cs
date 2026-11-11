@@ -152,6 +152,9 @@ public static class MemoryBudget
         }
     }
 
+    /// <summary>How much file data an unedited document may keep inside PDFium before it is recycled (≈1.5% RAM, 96–256 MB).</summary>
+    public static long PdfiumRetainedBytes => _pressure ? 48L << 20 : Math.Clamp((long)(TotalPhysicalBytes * 0.015), 96L << 20, 256L << 20);
+
     /// <summary>Starts sampling system memory load every 2 s (cheap; no allocation).</summary>
     public static void StartMonitoring()
     {
