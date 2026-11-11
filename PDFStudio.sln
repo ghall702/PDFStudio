@@ -1,0 +1,58 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{4A6FB7AE-7B0C-4ED2-8F18-E17DDDCDC85B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PdfStudio.Core", "src\PdfStudio.Core\PdfStudio.Core.csproj", "{77FB3068-F101-4BF0-BF84-DB1C86BE5082}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{616CE6DA-51A7-425B-9FC0-8CB3A391B30F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PdfStudio.Core.Tests", "tests\PdfStudio.Core.Tests\PdfStudio.Core.Tests.csproj", "{1E8E5CDA-A94E-460A-A9AF-410599BBF460}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "external", "external", "{A760D92A-2C19-4FEF-AC4B-71C52529DD35}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FinderForWindows.Integration", "external\FinderForWindows.Integration\FinderForWindows.Integration.csproj", "{88BFCDE0-772E-4F0D-ACAA-BB07E8981CF9}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "DownloadDock", "DownloadDock", "{EA1AA71F-19F9-487D-992B-E22798FBBCAF}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{33BF81C9-9CB8-471C-92A4-CF468E48A5DB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DownloadDock.Integration", "external\DownloadDock\src\DownloadDock.Integration\DownloadDock.Integration.csproj", "{12E89920-F916-470E-AA81-CCAFDC0CA369}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{77FB3068-F101-4BF0-BF84-DB1C86BE5082}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{77FB3068-F101-4BF0-BF84-DB1C86BE5082}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{77FB3068-F101-4BF0-BF84-DB1C86BE5082}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{77FB3068-F101-4BF0-BF84-DB1C86BE5082}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1E8E5CDA-A94E-460A-A9AF-410599BBF460}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1E8E5CDA-A94E-460A-A9AF-410599BBF460}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1E8E5CDA-A94E-460A-A9AF-410599BBF460}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1E8E5CDA-A94E-460A-A9AF-410599BBF460}.Release|Any CPU.Build.0 = Release|Any CPU
+		{88BFCDE0-772E-4F0D-ACAA-BB07E8981CF9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{88BFCDE0-772E-4F0D-ACAA-BB07E8981CF9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{88BFCDE0-772E-4F0D-ACAA-BB07E8981CF9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{88BFCDE0-772E-4F0D-ACAA-BB07E8981CF9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{12E89920-F916-470E-AA81-CCAFDC0CA369}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{12E89920-F916-470E-AA81-CCAFDC0CA369}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{12E89920-F916-470E-AA81-CCAFDC0CA369}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{12E89920-F916-470E-AA81-CCAFDC0CA369}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{77FB3068-F101-4BF0-BF84-DB1C86BE5082} = {4A6FB7AE-7B0C-4ED2-8F18-E17DDDCDC85B}
+		{1E8E5CDA-A94E-460A-A9AF-410599BBF460} = {616CE6DA-51A7-425B-9FC0-8CB3A391B30F}
+		{88BFCDE0-772E-4F0D-ACAA-BB07E8981CF9} = {A760D92A-2C19-4FEF-AC4B-71C52529DD35}
+		{EA1AA71F-19F9-487D-992B-E22798FBBCAF} = {A760D92A-2C19-4FEF-AC4B-71C52529DD35}
+		{33BF81C9-9CB8-471C-92A4-CF468E48A5DB} = {EA1AA71F-19F9-487D-992B-E22798FBBCAF}
+		{12E89920-F916-470E-AA81-CCAFDC0CA369} = {33BF81C9-9CB8-471C-92A4-CF468E48A5DB}
+	EndGlobalSection
+EndGlobal

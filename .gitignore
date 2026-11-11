@@ -1,0 +1,8 @@
+bin/
+obj/
+TestOutput/
+*.user
+.vs/
+artifacts/
+publish/
+*.tmp

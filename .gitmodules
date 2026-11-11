@@ -1,0 +1,3 @@
+[submodule "external/DownloadDock"]
+	path = external/DownloadDock
+	url = https://github.com/ghall702/DownloadDockGit.git

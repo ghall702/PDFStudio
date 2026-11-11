@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Finder for Windows integration client: the File Picker API contracts, validation rules, a ready-made
+    FinderFilePicker client with native Windows dialog fallback. Builds on DownloadDock.Integration (protocol 1.0);
+    no other dependencies. Usable from .NET 8+ apps (WPF, WinForms, WinUI, console).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FinderForWindows.Integration</RootNamespace>
+    <AssemblyName>FinderForWindows.Integration</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+    <PackageId>FinderForWindows.Integration</PackageId>
+    <Version>1.0.0</Version>
+    <Description>Use Finder for Windows as your app's Open/Save/Select Folder dialog, with native fallback.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DownloadDock\src\DownloadDock.Integration\DownloadDock.Integration.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+  </ItemGroup>
+</Project>
