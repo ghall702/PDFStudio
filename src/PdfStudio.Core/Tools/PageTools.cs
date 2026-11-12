@@ -8,6 +8,8 @@ namespace PdfStudio.Core.Tools;
 
 public enum StampPosition { TopLeft, TopCenter, TopRight, BottomLeft, BottomCenter, BottomRight, Center }
 
+public sealed record MergeInput(string Path, string? Pages = null, string? Password = null);
+
 public sealed record PageNumberOptions
 {
     /// <summary>{n} = page number, {N} = total.</summary>
@@ -19,7 +21,14 @@ public sealed record PageNumberOptions
     public float MarginPt { get; init; } = 28;
     public (byte R, byte G, byte B) Color { get; init; } = (60, 60, 60);
     public bool SkipFirstPage { get; init; }
+    public NumberStyle Style { get; init; } = NumberStyle.Arabic;
+    /// <summary>Pages (zero-based) that get no number.</summary>
+    public IReadOnlySet<int> Excluded { get; init; } = new HashSet<int>();
+    /// <summary>Whether excluded pages still advance the count (e.g. an unnumbered cover counted as page 1).</summary>
+    public bool CountExcludedPages { get; init; } = true;
 }
+
+public enum NumberStyle { Arabic, RomanLower, RomanUpper, LetterLower, LetterUpper }
 
 public sealed record WatermarkOptions
 {
@@ -30,6 +39,9 @@ public sealed record WatermarkOptions
     public float RotationDegrees { get; init; } = 45;
     public (byte R, byte G, byte B) Color { get; init; } = (200, 30, 30);
     public bool BehindContent { get; init; }
+    public StampPosition Position { get; init; } = StampPosition.Center;
+    public string Font { get; init; } = "Helvetica-Bold";
+    public float MarginPt { get; init; } = 36;
     /// <summary>Image width as a fraction of the page width.</summary>
     public float ImageScale { get; init; } = 0.5f;
 }
@@ -90,14 +102,42 @@ public static unsafe class PageTools
     public static void AddPageNumbers(PdfDocument doc, IReadOnlyList<int> pages, PageNumberOptions o)
     {
         int total = doc.PageCount;
-        var edits = new List<int>();
-        for (int k = 0; k < pages.Count; k++)
+        int n = o.StartAt - 1;
+        var ordered = pages.OrderBy(p => p).ToList();
+        int numberedTotal = o.CountExcludedPages ? ordered.Count : ordered.Count(p => !o.Excluded.Contains(p) && !(o.SkipFirstPage && p == 0));
+        foreach (var p in ordered)
         {
-            int p = pages[k];
-            if (o.SkipFirstPage && p == 0) continue;
-            var label = o.Format.Replace("{n}", (o.StartAt + k - (o.SkipFirstPage && pages.Contains(0) ? 1 : 0)).ToString()).Replace("{N}", total.ToString());
+            bool skip = o.Excluded.Contains(p) || (o.SkipFirstPage && p == 0);
+            if (!skip || o.CountExcludedPages) n++;
+            if (skip) continue;
+            var label = o.Format.Replace("{n}", FormatNumber(n, o.Style)).Replace("{N}", FormatNumber(o.StartAt - 1 + numberedTotal, o.Style)).Replace("{T}", total.ToString());
             StampText(doc, p, label, o.Font, o.FontSize, o.Color, 1f, 0, o.Position, o.MarginPt, false, "Page Numbers");
         }
+    }
+
+    public static string FormatNumber(int n, NumberStyle style) => style switch
+    {
+        NumberStyle.RomanLower => Roman(n).ToLowerInvariant(),
+        NumberStyle.RomanUpper => Roman(n),
+        NumberStyle.LetterLower => Letters(n).ToLowerInvariant(),
+        NumberStyle.LetterUpper => Letters(n),
+        _ => n.ToString(),
+    };
+
+    private static string Roman(int n)
+    {
+        if (n <= 0 || n > 3999) return n.ToString();
+        var map = new (int v, string s)[] { (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I") };
+        var sb = new System.Text.StringBuilder();
+        foreach (var (v, r) in map) while (n >= v) { sb.Append(r); n -= v; }
+        return sb.ToString();
+    }
+
+    private static string Letters(int n)
+    {
+        if (n <= 0) return n.ToString();
+        var s = ""; while (n > 0) { n--; s = (char)('A' + n % 26) + s; n /= 26; }
+        return s;
     }
 
     public static void AddWatermark(PdfDocument doc, IReadOnlyList<int> pages, WatermarkOptions o)
@@ -105,7 +145,7 @@ public static unsafe class PageTools
         foreach (var p in pages)
         {
             if (o.Image != null) StampImage(doc, p, o);
-            else if (!string.IsNullOrEmpty(o.Text)) StampText(doc, p, o.Text!, "Helvetica-Bold", o.FontSize, o.Color, o.Opacity, o.RotationDegrees, StampPosition.Center, 0, o.BehindContent, "Watermark");
+            else if (!string.IsNullOrEmpty(o.Text)) StampText(doc, p, o.Text!, o.Font, o.FontSize, o.Color, o.Opacity, o.RotationDegrees, o.Position, o.Position == StampPosition.Center ? 0 : o.MarginPt, o.BehindContent, "Watermark");
         }
     }
 
@@ -186,18 +226,30 @@ public static unsafe class PageTools
     // ------------------------------------------------------------------ merge / split
 
     public static void Merge(IReadOnlyList<string> inputs, string output, IProgress<ExportProgress>? progress = null, CancellationToken ct = default)
+        => Merge(inputs.Select(i => new MergeInput(i)).ToList(), output, progress, ct);
+
+    /// <summary>Merges files in order; each input can contribute a page range ("1-3, 7") and carry its password.</summary>
+    public static void Merge(IReadOnlyList<MergeInput> inputs, string output, IProgress<ExportProgress>? progress = null, CancellationToken ct = default)
     {
         using var result = PdfDocument.CreateNew(Path.GetFileNameWithoutExtension(output));
         for (int i = 0; i < inputs.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            result.InsertFile(inputs[i], result.PageCount);
-            progress?.Report(new ExportProgress(i + 1, inputs.Count, Path.GetFileName(inputs[i])));
+            var input = inputs[i];
+            if (string.IsNullOrWhiteSpace(input.Pages)) result.InsertFile(input.Path, result.PageCount, input.Password);
+            else
+            {
+                using var src = PdfDocument.Open(input.Path, input.Password);
+                var pages = PageRange.Parse(input.Pages!, src.PageCount);
+                if (pages.Count > 0) result.InsertPagesFrom(src, pages, result.PageCount, "Merge");
+            }
+            progress?.Report(new ExportProgress(i + 1, inputs.Count, System.IO.Path.GetFileName(input.Path)));
         }
+        result.Undo.ClearHistory();
         result.Save(output, new SaveOptions { BecomeDocumentPath = false });
     }
 
-    public enum SplitMode { EveryNPages, Ranges, MaxFileSize }
+    public enum SplitMode { EveryNPages, Ranges, MaxFileSize, ExtractToOneFile }
 
     /// <summary>Splits into several files. Ranges: "1-3; 4-10; 11-" (each becomes a file).</summary>
     public static IReadOnlyList<string> Split(PdfDocument doc, string outputFolder, SplitMode mode, int everyN = 1, string? ranges = null,
@@ -211,7 +263,11 @@ public static unsafe class PageTools
                 for (int i = 0; i < doc.PageCount; i += Math.Max(1, everyN)) groups.Add(Enumerable.Range(i, Math.Min(everyN, doc.PageCount - i)).ToList());
                 break;
             case SplitMode.Ranges:
-                foreach (var r in (ranges ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) groups.Add(PageRange.Parse(r, doc.PageCount));
+                foreach (var r in (ranges ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var g = PageRange.Parse(r, doc.PageCount); if (g.Count > 0) groups.Add(g); }
+                break;
+            case SplitMode.ExtractToOneFile:
+                var all = PageRange.Parse((ranges ?? "").Replace(';', ','), doc.PageCount);
+                if (all.Count > 0) groups.Add(all);
                 break;
             case SplitMode.MaxFileSize:
                 long avg = doc.FileSize / Math.Max(1, doc.PageCount);

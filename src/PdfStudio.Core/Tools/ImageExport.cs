@@ -228,3 +228,26 @@ public static class EmbeddedImageExtractor
         return zip ? new[] { destination } : written;
     }
 }
+
+/// <summary>Packs result files into a ZIP (flat; duplicate names get a number).</summary>
+public static class OutputPackaging
+{
+    public static string Zip(IReadOnlyList<string> files, string zipPath, bool deleteSources = false)
+    {
+        var tmp = zipPath + ".tmp";
+        using (var fs = File.Create(tmp))
+        using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in files)
+            {
+                var name = Path.GetFileName(f); int k = 2;
+                while (!used.Add(name)) name = $"{Path.GetFileNameWithoutExtension(f)} ({k++}){Path.GetExtension(f)}";
+                zip.CreateEntryFromFile(f, name, System.IO.Compression.CompressionLevel.Fastest);
+            }
+        }
+        File.Move(tmp, zipPath, true);
+        if (deleteSources) foreach (var f in files) try { File.Delete(f); } catch { }
+        return zipPath;
+    }
+}

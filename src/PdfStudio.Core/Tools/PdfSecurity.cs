@@ -50,6 +50,37 @@ public static class PdfSecurity
         });
     }
 
+    /// <summary>
+    /// Removes password protection from a document the user is authorised to change. Requires the document's open
+    /// password (or owner password); nothing is guessed or bypassed. Throws if the password is wrong.
+    /// </summary>
+    public static void RemovePassword(string inputPath, string outputPath, string password)
+    {
+        if (string.IsNullOrEmpty(password)) throw new ArgumentException("Enter the document's password.");
+        PdfDocument doc;
+        try { doc = PdfReader.Open(inputPath, password, PdfDocumentOpenMode.Modify); }
+        catch (PdfReaderException ex) when (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("owner", StringComparison.OrdinalIgnoreCase))
+        { throw new UnauthorizedAccessException(ex.Message.Contains("owner", StringComparison.OrdinalIgnoreCase) ? "This password opens the document but doesn't permit removing its protection. Enter the owner (permissions) password." : "The password is incorrect.", ex); }
+        using (doc)
+        {
+            var tmp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+            try
+            {
+                doc.SecurityHandler.SetEncryptionToNoneAndResetPasswords();
+                doc.Save(tmp);
+                File.Move(tmp, outputPath, true);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+    }
+
+    /// <summary>Whether a file is password-protected or restricted (cheap: reads only the trailer via PDFium).</summary>
+    public static bool IsProtected(string path)
+    {
+        try { using var d = Documents.PdfDocument.Open(path); return d.IsEncrypted; }
+        catch (Documents.PdfPasswordRequiredException) { return true; }
+    }
+
     /// <summary>Reads the Info dictionary through PDFium (no second parse of the file; fine for very large PDFs).</summary>
     public static PdfMetadata ReadMetadata(Documents.PdfDocument doc)
     {

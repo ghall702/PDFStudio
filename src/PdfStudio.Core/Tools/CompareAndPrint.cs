@@ -29,6 +29,79 @@ public static class PdfCompare
         return result;
     }
 
+    /// <summary>Writes a comparison report: .docx (Word, with coloured insertions/deletions), .md or .txt.</summary>
+    public static void WriteReport(IReadOnlyList<PageComparison> results, string nameA, string nameB, string path)
+    {
+        var changed = results.Where(r => r.Tokens.Any(t => t.Kind != DiffKind.Same) || r.VisualDifference > 0.01).ToList();
+        var model = new Conversion.DocModel { Title = $"Comparison: {nameA} vs {nameB}" };
+        var sec = new Conversion.DocSection();
+        model.Sections.Add(sec);
+        sec.Blocks.Add(new Conversion.ParagraphBlock(model.Title, 1));
+        sec.Blocks.Add(new Conversion.ParagraphBlock($"Generated {DateTime.Now:g}. {results.Count} page(s) compared; {changed.Count} differ."));
+        var summary = new Conversion.TableBlock();
+        summary.Rows.Add(new() { "Page", "Words added", "Words removed", "Visual difference" });
+        foreach (var r in changed)
+            summary.Rows.Add(new() { PageLabel(r), r.Tokens.Where(t => t.Kind == DiffKind.Inserted).Sum(t => WordCount(t.Text)).ToString(), r.Tokens.Where(t => t.Kind == DiffKind.Deleted).Sum(t => WordCount(t.Text)).ToString(), $"{r.VisualDifference:P1}" });
+        if (changed.Count > 0) sec.Blocks.Add(summary);
+        foreach (var r in changed)
+        {
+            sec.Blocks.Add(new Conversion.ParagraphBlock("Page " + PageLabel(r), 2));
+            if (r.PageA < 0) { sec.Blocks.Add(new Conversion.ParagraphBlock($"This page exists only in {nameB}.")); continue; }
+            if (r.PageB < 0) { sec.Blocks.Add(new Conversion.ParagraphBlock($"This page exists only in {nameA}.")); continue; }
+            var para = new Conversion.ParagraphBlock();
+            foreach (var t in Context(r.Tokens))
+                para.Spans.Add(new Conversion.TextSpan(t.Text + " ", Bold: t.Kind != DiffKind.Same, ColorHex: t.Kind switch { DiffKind.Inserted => "1E8E3E", DiffKind.Deleted => "C5221F", _ => null },
+                    Italic: t.Kind == DiffKind.Deleted));
+            if (para.Spans.Count > 0) sec.Blocks.Add(para);
+            if (!r.Tokens.Any(t => t.Kind != DiffKind.Same)) sec.Blocks.Add(new Conversion.ParagraphBlock("The text is identical; the page's appearance differs (images, layout or graphics)."));
+        }
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext == ".docx") { Conversion.DocxWriter.Write(model, path); return; }
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("# " + model.Title).AppendLine();
+        foreach (var b in sec.Blocks.Skip(1))
+        {
+            switch (b)
+            {
+                case Conversion.ParagraphBlock pb when pb.HeadingLevel > 0: sb.AppendLine().AppendLine("## " + pb.Text).AppendLine(); break;
+                case Conversion.ParagraphBlock pb when ext == ".md":
+                    sb.AppendLine(string.Concat(pb.Spans.Select(sp => sp.ColorHex == "1E8E3E" ? $"**+{sp.Text.Trim()}** " : sp.ColorHex == "C5221F" ? $"~~{sp.Text.Trim()}~~ " : sp.Text))).AppendLine();
+                    break;
+                case Conversion.ParagraphBlock pb:
+                    sb.AppendLine(string.Concat(pb.Spans.Select(sp => sp.ColorHex == "1E8E3E" ? $"[+{sp.Text.Trim()}] " : sp.ColorHex == "C5221F" ? $"[-{sp.Text.Trim()}] " : sp.Text))).AppendLine();
+                    break;
+                case Conversion.TableBlock tb:
+                    foreach (var (row, i) in tb.Rows.Select((r, i) => (r, i)))
+                    {
+                        sb.AppendLine("| " + string.Join(" | ", row) + " |");
+                        if (i == 0) sb.AppendLine("|" + string.Concat(row.Select(_ => " --- |")));
+                    }
+                    sb.AppendLine();
+                    break;
+            }
+        }
+        File.WriteAllText(path, sb.ToString());
+    }
+
+    private static string PageLabel(PageComparison r) => r.PageA >= 0 && r.PageB >= 0 && r.PageA == r.PageB ? (r.PageA + 1).ToString() : $"{(r.PageA >= 0 ? (r.PageA + 1).ToString() : "—")} → {(r.PageB >= 0 ? (r.PageB + 1).ToString() : "—")}";
+    private static int WordCount(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>Changed tokens with up to 8 words of unchanged context either side; long unchanged runs become “…”.</summary>
+    private static IEnumerable<DiffToken> Context(IReadOnlyList<DiffToken> tokens)
+    {
+        var words = tokens.SelectMany(t => t.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => new DiffToken(w, t.Kind))).ToList();
+        var keep = new bool[words.Count];
+        for (int i = 0; i < words.Count; i++)
+            if (words[i].Kind != DiffKind.Same)
+                for (int k = Math.Max(0, i - 8); k <= Math.Min(words.Count - 1, i + 8); k++) keep[k] = true;
+        bool gap = false;
+        for (int i = 0; i < words.Count; i++)
+        {
+            if (keep[i]) { gap = false; yield return words[i]; }
+            else if (!gap) { gap = true; yield return new DiffToken("…", DiffKind.Same); }
+        }
+    }
+
     public static List<DiffToken> DiffWords(string a, string b)
     {
         var x = a.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

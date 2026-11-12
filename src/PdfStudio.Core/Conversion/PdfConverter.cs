@@ -13,6 +13,24 @@ namespace PdfStudio.Core.Conversion;
 
 public sealed record ConversionProgress(int Page, int PageCount, string Stage);
 
+public sealed record OfficeConversionOptions
+{
+    /// <summary>1-based slide numbers to keep (PowerPoint).</summary>
+    public IReadOnlyList<int>? Slides { get; init; }
+    /// <summary>Worksheets to convert (Excel); null/empty = whole workbook.</summary>
+    public IReadOnlyList<string>? Sheets { get; init; }
+    /// <summary>Force orientation (Excel); null = keep the workbook's page setup.</summary>
+    public bool? Landscape { get; init; }
+    public bool FitToPageWidth { get; init; }
+    public bool IgnorePrintAreas { get; init; }
+}
+
+public sealed class OfficeConversionResult
+{
+    public string Engine { get; set; } = "";
+    public List<string> Warnings { get; } = new();
+}
+
 public sealed record WordConversionOptions
 {
     public WordLayoutMode Mode { get; init; } = WordLayoutMode.EditableFlow;
@@ -54,7 +72,9 @@ public static class PdfConverter
                     scanned = true;
                 }
             }
-            var sec = LayoutAnalyzer.Analyze(words, info.Width, info.Height, o.Mode);
+            PageGraphics? graphics = null;
+            if (!scanned) { try { graphics = LayoutAnalyzer.GraphicsFromPage(doc, p); } catch { } }
+            var sec = LayoutAnalyzer.Analyze(words, info.Width, info.Height, o.Mode, 0, graphics);
             if (o.IncludeImages && !scanned) InsertImages(doc, p, sec, o.Mode);
             if (scanned && o.ScanBackgroundImage && o.Mode == WordLayoutMode.PreserveLayout)
             {
@@ -225,13 +245,73 @@ public static class PdfConverter
     /// (exact fidelity), otherwise LibreOffice. Throws with guidance when neither exists.
     /// </summary>
     public static async Task OfficeToPdfAsync(string inputPath, string outputPath, CancellationToken ct = default)
+        => await OfficeToPdfAsync(inputPath, outputPath, new OfficeConversionOptions(), ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Office → PDF with options: selected slides (any engine: the deck is converted, then exactly those pages are kept),
+    /// selected worksheets, orientation, fit-to-width and print areas (Microsoft Excel; LibreOffice converts whole workbooks).
+    /// </summary>
+    public static async Task<OfficeConversionResult> OfficeToPdfAsync(string inputPath, string outputPath, OfficeConversionOptions o, CancellationToken ct = default)
+    {
+        var result = new OfficeConversionResult();
+        var ext = Path.GetExtension(inputPath).ToLowerInvariant();
+        bool excel = ext is ".xls" or ".xlsx" or ".xlsm" or ".ods" or ".csv";
+        bool needsSelection = o.Slides is { Count: > 0 };
+        var target = needsSelection ? outputPath + ".all.pdf" : outputPath;
+        try
+        {
+            bool done = false;
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    done = excel && (o.Sheets is { Count: > 0 } || o.Landscape != null || o.FitToPageWidth || o.IgnorePrintAreas)
+                        ? await OfficeAutomation.TryConvertExcelAsync(inputPath, target, o, ct).ConfigureAwait(false)
+                        : await OfficeAutomation.TryConvertAsync(inputPath, target, ct).ConfigureAwait(false);
+                    if (done) result.Engine = "Microsoft Office";
+                }
+                catch (Exception ex) { result.Warnings.Add("Microsoft Office couldn't convert the file (" + ex.Message + "); trying LibreOffice."); }
+            }
+            if (!done)
+            {
+                await OfficeToPdfCoreAsync(inputPath, target, ct).ConfigureAwait(false);
+                result.Engine = "LibreOffice";
+                if (excel && o.Sheets is { Count: > 0 }) result.Warnings.Add("LibreOffice converts the whole workbook; worksheet selection needs Microsoft Excel.");
+                if (excel && (o.Landscape != null || o.FitToPageWidth)) result.Warnings.Add("Orientation and fit-to-width were taken from the workbook's own page setup (LibreOffice).");
+            }
+            if (needsSelection)
+            {
+                using var all = Documents.PdfDocument.Open(target);
+                var keep = o.Slides!.Select(s => s - 1).Where(i => i >= 0 && i < all.PageCount).Distinct().OrderBy(i => i).ToList();
+                if (keep.Count == 0) throw new InvalidOperationException("None of the selected slides exist in the presentation.");
+                all.ExtractPages(keep, outputPath);
+            }
+        }
+        finally { if (needsSelection && File.Exists(target)) try { File.Delete(target); } catch { } }
+        return result;
+    }
+
+    /// <summary>Worksheet names of an .xlsx/.xlsm workbook (empty for formats that can't be read without Office).</summary>
+    public static IReadOnlyList<string> WorksheetNames(string path)
+    {
+        try
+        {
+            using var doc = SpreadsheetDocument.Open(path, false);
+            return doc.WorkbookPart?.Workbook.Sheets?.Elements<Sheet>().Select(s => s.Name?.Value ?? "").Where(n => n.Length > 0).ToList() ?? new List<string>();
+        }
+        catch { return Array.Empty<string>(); }
+    }
+
+    /// <summary>Slide count of a .pptx (0 if unreadable).</summary>
+    public static int SlideCount(string path)
+    {
+        try { using var p = PresentationDocument.Open(path, false); return p.PresentationPart?.SlideParts.Count() ?? 0; }
+        catch { return 0; }
+    }
+
+    private static async Task OfficeToPdfCoreAsync(string inputPath, string outputPath, CancellationToken ct)
     {
         Exception? officeError = null;
-        if (OperatingSystem.IsWindows())
-        {
-            try { if (await OfficeAutomation.TryConvertAsync(inputPath, outputPath, ct).ConfigureAwait(false)) return; }
-            catch (Exception ex) { officeError = ex; }
-        }
         var soffice = FindLibreOffice();
         if (soffice == null)
             throw new InvalidOperationException(officeError != null
@@ -258,6 +338,53 @@ public static class PdfConverter
 /// <summary>Late-bound Microsoft Office automation (no interop assemblies; nothing loads unless Office is used).</summary>
 internal static class OfficeAutomation
 {
+    /// <summary>Excel with page-setup options and worksheet selection (each chosen sheet exported, then merged in order).</summary>
+    public static Task<bool> TryConvertExcelAsync(string input, string output, OfficeConversionOptions o, CancellationToken ct)
+    {
+        if (!OperatingSystem.IsWindows()) return Task.FromResult(false);
+        var type = Type.GetTypeFromProgID("Excel.Application");
+        if (type == null) return Task.FromResult(false);
+        var tcs = new TaskCompletionSource<bool>();
+        var t = new Thread(() =>
+        {
+            dynamic? app = null;
+            var parts = new List<string>();
+            try
+            {
+                app = Activator.CreateInstance(type)!;
+                app.Visible = false; app.DisplayAlerts = false;
+                var wb = app.Workbooks.Open(input, 0, true);
+                var names = new List<string>();
+                foreach (var ws in wb.Worksheets) names.Add((string)ws.Name);
+                var chosen = o.Sheets is { Count: > 0 } ? names.Where(n => o.Sheets.Contains(n)).ToList() : names;
+                foreach (var name in chosen)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    var ws = wb.Worksheets[name];
+                    if (o.Landscape != null) ws.PageSetup.Orientation = o.Landscape.Value ? 2 : 1; // xlLandscape / xlPortrait
+                    if (o.FitToPageWidth) { ws.PageSetup.Zoom = false; ws.PageSetup.FitToPagesWide = 1; ws.PageSetup.FitToPagesTall = false; }
+                    var part = Path.Combine(Path.GetTempPath(), "pdfstudio-xl-" + Guid.NewGuid().ToString("N") + ".pdf");
+                    ws.ExportAsFixedFormat(0, part, 0, true, o.IgnorePrintAreas); // xlTypePDF, standard quality
+                    if (File.Exists(part)) parts.Add(part);
+                }
+                wb.Close(false);
+                if (parts.Count == 0) { tcs.TrySetResult(false); return; }
+                Tools.PageTools.Merge(parts, output);
+                tcs.TrySetResult(File.Exists(output));
+            }
+            catch (Exception ex) { tcs.TrySetException(ex); }
+            finally
+            {
+                foreach (var p in parts) try { File.Delete(p); } catch { }
+                try { app?.Quit(); } catch { }
+                if (app != null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app);
+            }
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return tcs.Task;
+    }
+
     public static Task<bool> TryConvertAsync(string input, string output, CancellationToken ct)
     {
         var ext = Path.GetExtension(input).ToLowerInvariant();

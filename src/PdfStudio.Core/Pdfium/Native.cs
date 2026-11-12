@@ -297,6 +297,13 @@ public static unsafe class Native
     [DllImport(Lib)] public static extern IntPtr FPDFLink_GetAction(IntPtr link);
     [DllImport(Lib)] public static extern int FPDFLink_GetAnnotRect(IntPtr link, FsRectF* rect);
 
+    // ---- extra (i ♡ tools) ----
+    [DllImport(Lib)] public static extern int FPDFText_GetBoundedText(IntPtr textPage, double left, double top, double right, double bottom, char* buffer, int buflen);
+    [DllImport(Lib)] public static extern int FPDFPath_CountSegments(IntPtr path);
+    [DllImport(Lib)] public static extern int FPDFPath_GetDrawMode(IntPtr path, int* fillmode, int* stroke);
+    [DllImport(Lib)] public static extern int FPDFAnnot_HasKey(IntPtr annot, byte* key);
+    [DllImport(Lib)] public static extern int FPDFAnnot_GetFlags(IntPtr annot);
+
     // ---- annotations ----
     [DllImport(Lib)] public static extern IntPtr FPDFPage_CreateAnnot(IntPtr page, int subtype);
     [DllImport(Lib)] public static extern int FPDFPage_GetAnnotCount(IntPtr page);

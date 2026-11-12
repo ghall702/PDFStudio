@@ -11,6 +11,17 @@ public sealed record SearchHit(int PageIndex, int CharIndex, int Length, IReadOn
 
 public sealed unsafe partial class PdfDocument
 {
+    /// <summary>Text inside a rectangle (page space).</summary>
+    public string GetTextInRect(int pageIndex, RectF r, GatePriority priority = GatePriority.Background)
+        => WithTextPage(pageIndex, (page, tp) =>
+        {
+            int n = FPDFText_GetBoundedText(tp, r.Left, r.Top, r.Right, r.Bottom, null, 0);
+            if (n <= 0) return "";
+            var buf = new char[n + 1];
+            fixed (char* p = buf) n = FPDFText_GetBoundedText(tp, r.Left, r.Top, r.Right, r.Bottom, p, buf.Length);
+            return new string(buf, 0, Math.Max(0, n)).TrimEnd('\0').Trim();
+        }, priority);
+
     /// <summary>Plain text of a page in reading order as PDFium extracts it.</summary>
     public string GetPageText(int index, GatePriority priority = GatePriority.Background)
         => WithTextPage(index, (page, tp) => ReadAllText(tp), priority);

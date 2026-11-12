@@ -16,6 +16,12 @@ public sealed record LayoutWord(string Text, float X, float Y, float Width, floa
     public float CenterY => Y + Height / 2;
 }
 
+public sealed class PageGraphics
+{
+    public List<RectF> Bullets { get; } = new();
+    public List<RectF> Rulings { get; } = new();
+}
+
 internal sealed class LayoutLine
 {
     public List<LayoutWord> Words { get; } = new();
@@ -37,10 +43,38 @@ public enum WordLayoutMode { EditableFlow, PreserveLayout }
 /// </summary>
 public static partial class LayoutAnalyzer
 {
-    public static DocSection Analyze(IReadOnlyList<LayoutWord> words, float pageW, float pageH, WordLayoutMode mode, float bodySizeHint = 0)
+    public static DocSection Analyze(IReadOnlyList<LayoutWord> words, float pageW, float pageH, WordLayoutMode mode, float bodySizeHint = 0, PageGraphics? graphics = null)
     {
         var sec = new DocSection { WidthPt = pageW, HeightPt = pageH };
         if (words.Count == 0) return sec;
+        // Bordered tables (ruling lines) are taken out of the flow first; their words go into cells.
+        var gridTables = new List<TableBlock>();
+        if (graphics != null && graphics.Rulings.Count >= 4)
+        {
+            var remaining = words.ToList();
+            foreach (var grid in Grids(graphics.Rulings))
+            {
+                var inside = remaining.Where(w => w.X + w.Width / 2 > grid.Left && w.X + w.Width / 2 < grid.Right && w.CenterY > grid.Top && w.CenterY < grid.Bottom).ToList();
+                if (inside.Count == 0) continue;
+                var t = new TableBlock { Position = new Placement(grid.Left, grid.Top, grid.Right - grid.Left, grid.Bottom - grid.Top) };
+                for (int r = 0; r < grid.Rows.Count - 1; r++)
+                {
+                    var row = new List<string>();
+                    for (int c = 0; c < grid.Cols.Count - 1; c++)
+                    {
+                        var cellWords = inside.Where(w => w.CenterY > grid.Rows[r] && w.CenterY < grid.Rows[r + 1] && w.X + w.Width / 2 > grid.Cols[c] && w.X + w.Width / 2 < grid.Cols[c + 1]).ToList();
+                        row.Add(cellWords.Count == 0 ? "" : JoinLines(BuildLines(cellWords).OrderBy(l => l.Y).ToList()));
+                    }
+                    if (row.Any(x => x.Length > 0)) t.Rows.Add(row);
+                }
+                if (t.Rows.Count == 0) continue;
+                gridTables.Add(t);
+                remaining = remaining.Except(inside).ToList();
+            }
+            words = remaining;
+        }
+        if (graphics != null && graphics.Bullets.Count > 0) words = words.Concat(BulletWords(words, graphics.Bullets)).ToList();
+        if (words.Count == 0) { sec.Blocks.AddRange(gridTables); return sec; }
         var lines = BuildLines(words);
         float body = bodySizeHint > 0 ? bodySizeHint : BodySize(lines);
         // Column split: process each column top-to-bottom (left column first).
@@ -63,7 +97,66 @@ public static partial class LayoutAnalyzer
                 i = j;
             }
         }
+        if (gridTables.Count > 0)
+        {
+            // Put each table where it sits vertically among the other blocks.
+            foreach (var t in gridTables)
+            {
+                int at = sec.Blocks.FindIndex(b => b.Position != null && b.Position.Y > t.Position!.Y);
+                if (at < 0) sec.Blocks.Add(t); else sec.Blocks.Insert(at, t);
+            }
+        }
         return sec;
+    }
+
+    /// <summary>A bullet mark becomes a “•” word just left of the line it belongs to.</summary>
+    private static IEnumerable<LayoutWord> BulletWords(IReadOnlyList<LayoutWord> words, IReadOnlyList<RectF> bullets)
+    {
+        foreach (var b in bullets)
+        {
+            float cy = (b.Bottom + b.Top) / 2; // already top-left origin: Bottom < Top in this list
+            var next = words.Where(w => w.X > b.Right && w.X - b.Right < 30 && Math.Abs(w.CenterY - cy) < w.Height * 0.6f).OrderBy(w => w.X).FirstOrDefault();
+            if (next == null) continue;
+            yield return new LayoutWord("•", b.Left, next.Y, Math.Max(1, b.Right - b.Left), next.Height, next.Size);
+        }
+    }
+
+    private sealed record Grid(float Left, float Top, float Right, float Bottom, List<float> Rows, List<float> Cols);
+
+    /// <summary>Finds ruled grids: clusters of horizontal and vertical rulings that cross each other.</summary>
+    private static List<Grid> Grids(IReadOnlyList<RectF> rulings)
+    {
+        static List<float> Distinct(IEnumerable<float> v, float tol = 2.5f)
+            => v.OrderBy(x => x).Aggregate(new List<float>(), (acc, x) => { if (acc.Count == 0 || x - acc[^1] > tol) acc.Add(x); return acc; });
+        // In this list Left/Right = x range and Bottom/Top = y range in top-left coordinates (Bottom = smaller y).
+        var hs = rulings.Where(r => r.Right - r.Left > 8 && r.Top - r.Bottom < 3).ToList();
+        var vs = rulings.Where(r => r.Top - r.Bottom > 6 && r.Right - r.Left < 3).ToList();
+        var grids = new List<Grid>();
+        var used = new HashSet<RectF>();
+        foreach (var seed in vs)
+        {
+            if (used.Contains(seed)) continue;
+            // Grow a cluster of verticals overlapping vertically (same table body).
+            var cluster = new List<RectF> { seed };
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                float top = cluster.Min(r => r.Bottom), bottom = cluster.Max(r => r.Top);
+                foreach (var v in vs.Where(v => !cluster.Contains(v) && v.Bottom < bottom + 2 && v.Top > top - 2)) { cluster.Add(v); grew = true; }
+            }
+            foreach (var c in cluster) used.Add(c);
+            float gTop = cluster.Min(r => r.Bottom), gBottom = cluster.Max(r => r.Top);
+            var cols = Distinct(cluster.Select(r => (r.Left + r.Right) / 2));
+            if (cols.Count < 2) continue;
+            float gLeft = cols[0], gRight = cols[^1];
+            var rows = Distinct(hs.Where(h => (h.Bottom + h.Top) / 2 > gTop - 2 && (h.Bottom + h.Top) / 2 < gBottom + 2 && h.Left < gLeft + 4 && h.Right > gRight - 4 || 
+                                               (h.Bottom + h.Top) / 2 > gTop - 2 && (h.Bottom + h.Top) / 2 < gBottom + 2 && h.Left >= gLeft - 4 && h.Right <= gRight + 4)
+                                  .Select(h => (h.Bottom + h.Top) / 2).Append(gTop).Append(gBottom));
+            if (rows.Count < 3) continue; // at least two rows
+            grids.Add(new Grid(gLeft, rows[0], gRight, rows[^1], rows, cols));
+        }
+        return grids;
     }
 
     internal static List<LayoutLine> BuildLines(IReadOnlyList<LayoutWord> words)
@@ -307,6 +400,40 @@ public static partial class LayoutAnalyzer
             Flush();
             // Normalise heights: use font size for line grouping stability.
             return words.Select(w => w with { Y = w.Y - Math.Max(0, w.Size * 0.85f - w.Height) * 0.5f, Height = Math.Max(w.Height, w.Size * 0.85f) }).ToList();
+        }, GatePriority.Background);
+
+    /// <summary>
+    /// Vector marks that carry structure: small filled shapes (list bullets) and thin lines/rectangles (table rulings).
+    /// Returned in top-left page coordinates (RectF.Bottom = top edge, RectF.Top = bottom edge).
+    /// </summary>
+    public static unsafe PageGraphics GraphicsFromPage(PdfDocument doc, int pageIndex)
+        => doc.WithPage(pageIndex, page =>
+        {
+            float pageH = FPDF_GetPageHeightF(page);
+            var g = new PageGraphics();
+            int n = FPDFPage_CountObjects(page);
+            for (int k = 0; k < n && k < 20000; k++)
+            {
+                var obj = FPDFPage_GetObject(page, k);
+                if (FPDFPageObj_GetType(obj) != PageObjPath) continue;
+                float l, b, r, t;
+                if (FPDFPageObj_GetBounds(obj, &l, &b, &r, &t) == 0) continue;
+                float w = r - l, h = t - b;
+                int fill, stroke;
+                FPDFPath_GetDrawMode(obj, &fill, &stroke);
+                var rect = new RectF(l, pageH - t, r, pageH - b);
+                if (fill != 0 && w is >= 1.5f and <= 9 && h is >= 1.5f and <= 9 && Math.Abs(w - h) < 2.5f) g.Bullets.Add(rect);
+                else if (w < 3 && h > 6 || h < 3 && w > 8) g.Rulings.Add(rect);
+                else if (stroke != 0 && FPDFPath_CountSegments(obj) is >= 4 and <= 6 && w > 8 && h > 6)
+                {
+                    // A stroked rectangle contributes its four edges.
+                    g.Rulings.Add(new RectF(l, pageH - t, r, pageH - t + 0.5f));
+                    g.Rulings.Add(new RectF(l, pageH - b - 0.5f, r, pageH - b));
+                    g.Rulings.Add(new RectF(l, pageH - t, l + 0.5f, pageH - b));
+                    g.Rulings.Add(new RectF(r - 0.5f, pageH - t, r, pageH - b));
+                }
+            }
+            return g;
         }, GatePriority.Background);
 
     /// <summary>Words from OCR (pixels → points).</summary>
