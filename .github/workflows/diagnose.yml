@@ -1,0 +1,46 @@
+name: Diagnose startup
+
+# Launches the published app on Windows exactly as a user would and records why it does or doesn't show a window:
+# managed thread stacks of a hung process, the Windows Application event log, and the app's own crash log.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/diagnose.yml']
+
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - name: Publish (as the release does)
+        run: dotnet publish src/PdfStudio.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o publish/win-x64
+      - name: Install dotnet-stack
+        run: dotnet tool install -g dotnet-stack
+      - name: Launch and inspect
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $start = Get-Date
+          $p = Start-Process publish/win-x64/PDFStudio.exe -PassThru
+          Start-Sleep -Seconds 25
+          $p.Refresh()
+          "HasExited: $($p.HasExited)"
+          if ($p.HasExited) { "ExitCode: $($p.ExitCode) (0x{0:X8})" -f $p.ExitCode }
+          else {
+            "MainWindowHandle: $($p.MainWindowHandle)  Title: '$($p.MainWindowTitle)'  Responding: $($p.Responding)"
+            "---- managed stacks ----"
+            dotnet-stack report -p $p.Id
+          }
+          "---- child processes ----"
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'PDFStudio|WerFault' } | Select-Object ProcessId, Name, CommandLine | Format-List
+          "---- Application event log ----"
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $start } -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match '\.NET Runtime|Application Error|Windows Error Reporting|Application Hang' } |
+            ForEach-Object { "[$($_.TimeCreated)] $($_.ProviderName) $($_.Id)"; $_.Message; "" }
+          "---- crash logs ----"
+          Get-ChildItem "$env:LOCALAPPDATA\PDF Studio" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length
+          Get-ChildItem "$env:LOCALAPPDATA\PDF Studio\Logs\*.log" -ErrorAction SilentlyContinue | Get-Content
+          if (-not $p.HasExited) { $p.Kill() }

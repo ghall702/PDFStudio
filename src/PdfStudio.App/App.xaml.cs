@@ -404,12 +404,29 @@ public static class Screenshots
     public static async Task RunAsync(MainWindow w, string outDir, IReadOnlyList<string> inputs)
     {
         int code = 0;
+        string step = "start";
+        Directory.CreateDirectory(outDir);
+        var log = System.IO.Path.Combine(outDir, "progress.txt");
+        void Step(string s) { step = s; try { File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss.fff} {s}\n"); } catch { } }
+        // Watchdog: a hang anywhere (a dialog, a busy dispatcher) still ends the run and says where it stopped.
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(180));
+            try { File.WriteAllText(System.IO.Path.Combine(outDir, "error.txt"), "Timed out at step: " + step); } catch { }
+            Environment.Exit(2);
+        });
         try
         {
-            Directory.CreateDirectory(outDir);
-            async Task Idle(int ms = 400) { await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); await Task.Delay(ms); }
+            async Task Idle(int ms = 400)
+            {
+                // ApplicationIdle can be starved by continuous rendering; never wait on it for more than 3 s.
+                var idle = w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task;
+                await Task.WhenAny(idle, Task.Delay(3000));
+                await Task.Delay(ms);
+            }
             void Save(Window win, string name)
             {
+                Step("save " + name);
                 win.UpdateLayout();
                 var root = (FrameworkElement)win.Content;
                 int pw = (int)Math.Ceiling(root.ActualWidth), ph = (int)Math.Ceiling(root.ActualHeight);
@@ -420,6 +437,7 @@ public static class Screenshots
                 rtb.Render(dv);
                 rtb.Render(root);
                 File.WriteAllBytes(System.IO.Path.Combine(outDir, name + ".png"), WpfBitmaps.ToPng(rtb));
+                Step("saved " + name);
             }
             ThemeService.Apply(Core.Services.ThemeMode.Light);
             w.WindowState = WindowState.Normal;
@@ -432,8 +450,9 @@ public static class Screenshots
             if (inputs.Count > 0)
             {
                 sample = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Mud Kitchen Guide.pdf");
-                Core.Tools.PageTools.Merge(inputs, sample);
-                await w.OpenFilesAsync(new[] { sample });
+                Step("merge"); Core.Tools.PageTools.Merge(inputs, sample);
+                Step("open");
+                await Task.WhenAny(w.OpenFilesAsync(new[] { sample }), Task.Delay(20000));
                 var view = w.CurrentView?.View;
                 for (int i = 0; i < 100 && view != null; i++) { var q = view.VisibleQuality(); if (q.visible > 0 && q.exact == q.visible) break; await Task.Delay(100); }
                 await Idle(600);
@@ -446,40 +465,41 @@ public static class Screenshots
                 Save(w, "04-edit-mode");
                 w.CurrentView?.SetMode(ViewModels.DocumentMode.Read);
             }
-            w.OpenToolsDashboard();
+            Step("dashboard"); w.OpenToolsDashboard();
             await Idle(1200);
             Save(w, "05-i-love-tools");
 
             if (sample != null)
             {
-                var host = Dialogs.ToolHost.Create(new ToolLaunch(w, new[] { sample }, w.LastDocument), "compress");
+                Step("compress tool"); var host = Dialogs.ToolHost.Create(new ToolLaunch(w, new[] { sample }, w.LastDocument), "compress");
                 host.Left = 60; host.Top = 40; host.Width = 1040; host.Height = 760;
                 host.Show();
                 await Idle(4000); // thumbnails + estimate
                 Save(host, "06-tool-compress");
                 host.Close();
-                var wm = Dialogs.ToolHost.Create(new ToolLaunch(w, new[] { sample }, w.LastDocument), "watermark");
+                Step("watermark tool"); var wm = Dialogs.ToolHost.Create(new ToolLaunch(w, new[] { sample }, w.LastDocument), "watermark");
                 wm.Width = 1040; wm.Height = 760; wm.Show();
                 await Idle(3000);
                 Save(wm, "07-tool-watermark");
                 wm.Close();
             }
-            Dialogs.WorkflowWindow.Open(w, Core.Workflows.WorkflowTemplates.BuiltIn[0], Array.Empty<string>());
+            Step("workflow"); Dialogs.WorkflowWindow.Open(w, Core.Workflows.WorkflowTemplates.BuiltIn[0], Array.Empty<string>());
             await Idle(1000);
             var wfw = Application.Current.Windows.OfType<Dialogs.WorkflowWindow>().FirstOrDefault();
             if (wfw != null) { wfw.Width = 1180; wfw.Height = 800; await Idle(600); Save(wfw, "08-workflow-builder"); wfw.Close(); }
 
-            var settings = new SettingsWindow("ai") { Owner = w, Width = 1000, Height = 720 };
+            Step("settings"); var settings = new SettingsWindow("ai") { Owner = w, Width = 1000, Height = 720 };
             settings.Show(); await Idle(800);
             Save(settings, "09-settings");
             settings.Close();
 
-            ThemeService.Apply(Core.Services.ThemeMode.Dark);
+            Step("dark"); ThemeService.Apply(Core.Services.ThemeMode.Dark);
             await Idle(800);
             Save(w, "10-i-love-tools-dark");
             if (w.LastDocument is { } doc) { w.Select(doc); await Idle(1200); Save(w, "11-document-dark"); }
         }
-        catch (Exception ex) { File.WriteAllText(System.IO.Path.Combine(outDir, "error.txt"), ex.ToString()); code = 1; }
+        catch (Exception ex) { File.WriteAllText(System.IO.Path.Combine(outDir, "error.txt"), "Failed at step: " + step + "\n" + ex); code = 1; }
+        Step("done");
         Environment.Exit(code);
     }
 }
