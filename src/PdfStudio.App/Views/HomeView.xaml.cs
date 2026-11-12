@@ -26,7 +26,12 @@ public partial class HomeView : UserControl
 
     public void Refresh() => Show(_page);
 
-    private void Nav_Checked(object s, RoutedEventArgs e) => Show((string)((FrameworkElement)s).Tag);
+    private void Nav_Checked(object s, RoutedEventArgs e)
+    {
+        // IsChecked="True" in the XAML raises this during InitializeComponent; Loaded draws the first page.
+        if (_main == null || Page == null) return;
+        Show((string)((FrameworkElement)s).Tag);
+    }
 
     private void ILoveTools_Click(object s, RoutedEventArgs e) { ((RadioButton)s).IsChecked = false; _main.OpenToolsDashboard(); }
 
