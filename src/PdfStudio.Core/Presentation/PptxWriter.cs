@@ -134,7 +134,7 @@ public static class PptxWriter
     {
         if (f == null) return "<a:noFill/>";
         if (f.GradientTo is { } to)
-            return $"<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">{Color(f.Color, f.Opacity)}</a:gs><a:gs pos=\"100000\">{Color(to, f.Opacity)}</a:gs></a:gsLst><a:lin ang=\"{(int)(f.GradientAngle * 60000)}\" scaled=\"0\"/></a:gradFill>";
+            return $"<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">{Color(f.Color, f.Opacity)}</a:gs><a:gs pos=\"100000\">{Color(to, f.GradientToOpacity ?? f.Opacity)}</a:gs></a:gsLst><a:lin ang=\"{(int)(f.GradientAngle * 60000)}\" scaled=\"0\"/></a:gradFill>";
         return $"<a:solidFill>{Color(f.Color, f.Opacity)}</a:solidFill>";
     }
 

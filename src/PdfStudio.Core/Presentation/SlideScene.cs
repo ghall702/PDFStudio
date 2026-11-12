@@ -36,6 +36,8 @@ public sealed record Fill
     /// <summary>Optional linear gradient end colour.</summary>
     public Rgb? GradientTo { get; init; }
     public double GradientAngle { get; init; } = 90;
+    /// <summary>Opacity at the gradient end (defaults to <see cref="Opacity"/>).</summary>
+    public double? GradientToOpacity { get; init; }
     public static Fill Solid(Rgb c, double opacity = 1) => new() { Color = c, Opacity = opacity };
 }
 
