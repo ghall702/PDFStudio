@@ -73,9 +73,11 @@ public static class HtmlToPdf
                      "--disable-background-networking", "--mute-audio", "--hide-scrollbars", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
                      "--user-data-dir=" + profile, "about:blank" })
             psi.ArgumentList.Add(a);
-        if (!OperatingSystem.IsWindows() && Environment.UserName == "root") psi.ArgumentList.Insert(0, "--no-sandbox");
+        // Linux CI/containers often lack the user namespaces Chrome's sandbox needs; Windows keeps the sandbox.
+        if (!OperatingSystem.IsWindows()) psi.ArgumentList.Insert(0, "--no-sandbox");
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("The browser couldn't be started.");
-        proc.ErrorDataReceived += (_, _) => { }; proc.BeginErrorReadLine();
+        var stderr = new System.Text.StringBuilder();
+        proc.ErrorDataReceived += (_, e) => { if (e.Data != null && stderr.Length < 4000) stderr.AppendLine(e.Data); }; proc.BeginErrorReadLine();
         proc.OutputDataReceived += (_, _) => { }; proc.BeginOutputReadLine();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(o.TimeoutSeconds));
@@ -86,7 +88,7 @@ public static class HtmlToPdf
             while (lines == null)
             {
                 timeout.Token.ThrowIfCancellationRequested();
-                if (proc.HasExited) throw new InvalidOperationException("The browser closed unexpectedly.");
+                if (proc.HasExited) throw new InvalidOperationException("The browser closed unexpectedly. " + stderr.ToString().Trim().Split('\n').LastOrDefault());
                 if (File.Exists(portFile))
                 {
                     try { var l = (await File.ReadAllTextAsync(portFile, timeout.Token)).Split('\n', StringSplitOptions.RemoveEmptyEntries); if (l.Length >= 2) lines = l; } catch (IOException) { }

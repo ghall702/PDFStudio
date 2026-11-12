@@ -146,3 +146,36 @@ public class EditingProofTests
         Assert.Contains("Signed off by the head teacher", re.GetPageText(2));
     }
 }
+
+/// <summary>Records, for each installed system font, whether text added with it can be extracted again (CI diagnostics).</summary>
+public class FontRoundTripDiagnostics
+{
+    private readonly ITestOutputHelper _out;
+    public FontRoundTripDiagnostics(ITestOutputHelper o) => _out = o;
+
+    [Fact]
+    public void System_font_text_round_trip_report()
+    {
+        foreach (var family in new[] { "Arial", "Segoe UI", "Calibri", "Times New Roman", "Segoe UI Symbol", "Liberation Sans", "DejaVu Sans", "Carlito" })
+        {
+            var face = FontResolver.Find(family, false, false);
+            if (face == null || !face.Family.StartsWith(family.Split(' ')[0], StringComparison.OrdinalIgnoreCase)) { _out.WriteLine($"{family}: not installed"); continue; }
+            using var doc = PdfStudio.Core.Tools.PageTools.CreateBlank(1, 595, 842);
+            TextEditor.AddText(doc, 0, 72, 700, "Signed off Zébra ½", face.Family, 14);
+            var path = Fixtures.Temp($"font-rt-{face.Family.Replace(' ', '_')}.pdf");
+            doc.Save(path);
+            using var re = PdfDocument.Open(path);
+            var text = re.GetPageText(0).Trim();
+            using var ps = PdfSharp.Pdf.IO.PdfReader.Open(path, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            var fonts = ps.Internals.GetAllObjects().OfType<PdfSharp.Pdf.PdfDictionary>().Where(d => d.Elements.GetName("/Type") == "/Font" && d.Elements.GetName("/Subtype") == "/Type0").ToList();
+            string detail = string.Join("; ", fonts.Select(f =>
+            {
+                var tu = f.Elements.GetDictionary("/ToUnicode");
+                var cmap = tu?.Stream != null ? System.Text.Encoding.ASCII.GetString(tu.Stream.UnfilteredValue) : "";
+                int entries = System.Text.RegularExpressions.Regex.Matches(cmap, "<[0-9A-Fa-f]+>\\s*<[0-9A-Fa-f]+>").Count;
+                return $"{f.Elements.GetName("/BaseFont")} ToUnicode={(tu != null ? $"{entries} entries" : "none")} Encoding={f.Elements.GetName("/Encoding")}";
+            }));
+            _out.WriteLine($"{family} ({face.FilePath}): extracted “{text}” {(text.Contains("Signed off Zébra ½") ? "OK" : "MISMATCH")} | {detail}");
+        }
+    }
+}

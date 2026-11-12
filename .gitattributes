@@ -1,0 +1,11 @@
+# Binary test fixtures and assets: never convert line endings (PDFs with ASCII85/text-like streams get corrupted).
+*.pdf  binary
+*.pptx binary
+*.potx binary
+*.docx binary
+*.xlsx binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.ico  binary
+*.ttf  binary
