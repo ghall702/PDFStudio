@@ -163,16 +163,20 @@ public static unsafe class PageTools
             }
             float tw = TextEditor.MeasureWidth(f, size, text), th = size * 0.72f;
             var (w, h, l, b, rot) = DisplayBox(page);
-            var obj = FPDFPageObj_CreateTextObj(doc.Handle, f, size);
-            fixed (char* pt = text + "\0") FPDFText_SetText(obj, pt);
-            FPDFPageObj_SetFillColor(obj, color.R, color.G, color.B, (uint)(opacity * 255));
             var (ax, ay) = Anchor(pos, w, h, tw, th, margin);
             // Rotate about the text centre; then map display coordinates to the unrotated page.
             double a = rotation * Math.PI / 180, cos = Math.Cos(a), sin = Math.Sin(a);
             double cx = ax + tw / 2, cy = ay + th / 2;
             double ox = cx - (cos * tw / 2 - sin * th / 2), oy = cy - (sin * tw / 2 + cos * th / 2);
-            ApplyDisplayMatrix(obj, cos, sin, -sin, cos, ox, oy, w, h, l, b, rot);
-            if (behind) FPDFPage_InsertObjectAtIndex(page, obj, 0); else FPDFPage_InsertObject(page, obj);
+            int z = 0;
+            foreach (var (piece, d) in TextEditor.Pieces(doc, f, size, text))
+            {
+                var obj = FPDFPageObj_CreateTextObj(doc.Handle, f, size);
+                fixed (char* pt = piece + "\0") FPDFText_SetText(obj, pt);
+                FPDFPageObj_SetFillColor(obj, color.R, color.G, color.B, (uint)(opacity * 255));
+                ApplyDisplayMatrix(obj, cos, sin, -sin, cos, ox + cos * d, oy + sin * d, w, h, l, b, rot);
+                if (behind) FPDFPage_InsertObjectAtIndex(page, obj, (nuint)z++); else FPDFPage_InsertObject(page, obj);
+            }
             return true;
         });
     }

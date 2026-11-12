@@ -154,7 +154,7 @@ public class FontRoundTripDiagnostics
     public FontRoundTripDiagnostics(ITestOutputHelper o) => _out = o;
 
     [Fact]
-    public void System_font_text_round_trip_report()
+    public void System_font_text_round_trip_keeps_normal_spaces_in_every_installed_font()
     {
         foreach (var family in new[] { "Arial", "Segoe UI", "Calibri", "Times New Roman", "Segoe UI Symbol", "Liberation Sans", "DejaVu Sans", "Carlito" })
         {
@@ -179,6 +179,9 @@ public class FontRoundTripDiagnostics
             var line = $"{family} ({face.FilePath}): extracted “{text.Replace("\n", " / ")}” WinAnsi {(text.Contains("Signed off Zébra ½") ? "OK" : "MISMATCH")}, Unicode {(text.Contains("Ωμέγα") ? "OK" : "MISMATCH")} | {detail}";
             _out.WriteLine(line);
             Console.WriteLine("FONT-DIAG " + line);
+            Assert.Contains("Signed off Zébra ½", text);
+            Assert.Contains("Ωμέγα Привет", text);
+            Assert.DoesNotContain('\u00A0', text);
         }
     }
 }

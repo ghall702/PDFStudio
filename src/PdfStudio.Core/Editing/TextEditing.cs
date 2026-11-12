@@ -350,15 +350,18 @@ public static unsafe class TextEditor
             // One text object per run of characters drawn by the same font.
             foreach (var (segment, font) in fonts.Segment(text))
             {
-                var obj = FPDFPageObj_CreateTextObj(doc.Handle, font, size);
-                if (obj == IntPtr.Zero) throw new InvalidOperationException("Could not create text.");
-                fixed (char* p = segment + "\0") FPDFText_SetText(obj, p);
-                var m = new FsMatrix(1, 0, 0, 1, x, y);
-                FPDFPageObj_SetMatrix(obj, &m);
-                FPDFPageObj_SetFillColor(obj, cr, cg, cb, alpha);
-                if (first.RenderMode != TextRenderFill && first.RenderMode != TextRenderInvisible) FPDFTextObj_SetTextRenderMode(obj, first.RenderMode);
-                FPDFPage_InsertObjectAtIndex(page, obj, (nuint)Math.Min(insertAt + k, FPDFPage_CountObjects(page)));
-                k++;
+                foreach (var (piece, offset) in Pieces(doc, font, size, segment))
+                {
+                    var obj = FPDFPageObj_CreateTextObj(doc.Handle, font, size);
+                    if (obj == IntPtr.Zero) throw new InvalidOperationException("Could not create text.");
+                    fixed (char* p = piece + "\0") FPDFText_SetText(obj, p);
+                    var m = new FsMatrix(1, 0, 0, 1, x + offset, y);
+                    FPDFPageObj_SetMatrix(obj, &m);
+                    FPDFPageObj_SetFillColor(obj, cr, cg, cb, alpha);
+                    if (first.RenderMode != TextRenderFill && first.RenderMode != TextRenderInvisible) FPDFTextObj_SetTextRenderMode(obj, first.RenderMode);
+                    FPDFPage_InsertObjectAtIndex(page, obj, (nuint)Math.Min(insertAt + k, FPDFPage_CountObjects(page)));
+                    k++;
+                }
                 x += FontSet.Width(font, size, segment);
             }
             y -= spacing;
@@ -472,6 +475,27 @@ public static unsafe class TextEditor
         return set;
     }
 
+    /// <summary>
+    /// Splits text at spaces for installed CID fonts (see <see cref="PdfDocument.IsCidSystemFont"/>): each word is placed
+    /// at its measured offset, so no space glyph is written. Other fonts get the text as one piece.
+    /// </summary>
+    internal static IEnumerable<(string piece, float offset)> Pieces(PdfDocument doc, IntPtr font, float size, string text)
+    {
+        if (!doc.IsCidSystemFont(font) || !text.Contains(' ')) { if (text.Length > 0) yield return (text, 0); yield break; }
+        float x = 0;
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (text[i] == ' ') { x += FontSet.Width(font, size, " "); i++; continue; }
+            int j = text.IndexOf(' ', i);
+            if (j < 0) j = text.Length;
+            var word = text[i..j];
+            yield return (word, x);
+            x += FontSet.Width(font, size, word);
+            i = j;
+        }
+    }
+
     private static bool IsSubset(string baseFont) => baseFont.Length > 7 && baseFont[6] == '+';
 
     private static bool GlyphOk(IntPtr font, char c)
@@ -564,11 +588,11 @@ public static unsafe class TextEditor
             float y = baselineY;
             foreach (var line in text.Replace("\r", "").Split('\n'))
             {
-                if (line.Length > 0)
+                foreach (var (piece, offset) in Pieces(doc, font, size, line))
                 {
                     var obj = FPDFPageObj_CreateTextObj(doc.Handle, font, size);
-                    fixed (char* p = line + "\0") FPDFText_SetText(obj, p);
-                    var m = new FsMatrix(1, 0, 0, 1, x, y);
+                    fixed (char* p = piece + "\0") FPDFText_SetText(obj, p);
+                    var m = new FsMatrix(1, 0, 0, 1, x + offset, y);
                     FPDFPageObj_SetMatrix(obj, &m);
                     FPDFPageObj_SetFillColor(obj, c.R, c.G, c.B, (uint)Math.Clamp(opacity * 255, 0, 255));
                     FPDFPage_InsertObject(page, obj);

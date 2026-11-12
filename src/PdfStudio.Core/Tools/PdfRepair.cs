@@ -384,10 +384,13 @@ public static unsafe class TextPages
                     if (t.Length == 0) continue;
                     font = Editing.FontResolver.IsWinAnsi(t) ? doc.GetOrLoadStandardFont("Helvetica")
                         : (Editing.FontResolver.FindSubstitute("Arial", false, false, false, false) is { } face ? doc.GetOrLoadSystemFont(face) : doc.GetOrLoadStandardFont("Helvetica"));
-                    var obj = FPDFPageObj_CreateTextObj(doc.Handle, font, size);
-                    fixed (char* c = t + "\0") FPDFText_SetText(obj, c);
-                    FPDFPageObj_Transform(obj, 1, 0, 0, 1, M, y);
-                    FPDFPage_InsertObject(p, obj);
+                    foreach (var (piece, dx) in Editing.TextEditor.Pieces(doc, font, size, t))
+                    {
+                        var obj = FPDFPageObj_CreateTextObj(doc.Handle, font, size);
+                        fixed (char* c = piece + "\0") FPDFText_SetText(obj, c);
+                        FPDFPageObj_Transform(obj, 1, 0, 0, 1, M + dx, y);
+                        FPDFPage_InsertObject(p, obj);
+                    }
                 }
                 return true;
             });
