@@ -186,7 +186,10 @@ public static unsafe class PageTools
             float iw = w * o.ImageScale, ih = pw > 0 ? iw * ph / pw : iw;
             FPDFPageObj_SetFillColor(obj, 255, 255, 255, (uint)(o.Opacity * 255));
             double a = o.RotationDegrees * Math.PI / 180, cos = Math.Cos(a), sin = Math.Sin(a);
-            double cx = w / 2.0, cy = h / 2.0;
+            // Centre of the image's rotated bounding box at the chosen position.
+            double bw = Math.Abs(cos * iw) + Math.Abs(sin * ih), bh = Math.Abs(sin * iw) + Math.Abs(cos * ih);
+            var (ax, ay) = o.Position == StampPosition.Center ? ((w - (float)bw) / 2, (h - (float)bh) / 2) : Anchor(o.Position, w, h, (float)bw, (float)bh, o.MarginPt);
+            double cx = ax + bw / 2, cy = ay + bh / 2;
             double ox = cx - (cos * iw / 2 - sin * ih / 2), oy = cy - (sin * iw / 2 + cos * ih / 2);
             ApplyDisplayMatrix(obj, cos * iw, sin * iw, -sin * ih, cos * ih, ox, oy, w, h, l, b, rot);
             if (o.BehindContent) FPDFPage_InsertObjectAtIndex(page, obj, 0); else FPDFPage_InsertObject(page, obj);

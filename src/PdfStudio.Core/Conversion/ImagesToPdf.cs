@@ -16,6 +16,8 @@ public sealed class ImagesToPdfOptions
     public float MarginPt { get; init; } = 0;
     /// <summary>Re-encode non-JPEG images as JPEG at this quality (0 = keep lossless).</summary>
     public int JpegQuality { get; init; } = 0;
+    /// <summary>Fill the page (crop the overflow at the page edge) instead of fitting the whole image.</summary>
+    public bool Fill { get; init; }
 }
 
 public static unsafe class PaperSizes
@@ -74,7 +76,7 @@ public static unsafe class ImagesToPdf
         {
             var obj = ImageEditor.CreateImageObject(doc, page, encoded, out _, out _);
             float boxW = pageW - 2 * options.MarginPt, boxH = pageH - 2 * options.MarginPt;
-            float s = Math.Min(boxW / pw, boxH / ph);
+            float s = options.Fill ? Math.Max(pageW / pw, pageH / ph) : Math.Min(boxW / pw, boxH / ph);
             if (options.Paper == PaperSize.FitImage) s = imgW / pw;
             float w = pw * s, h = ph * s;
             var m = new FsMatrix(w, 0, 0, h, (pageW - w) / 2, (pageH - h) / 2);

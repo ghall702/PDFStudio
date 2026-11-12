@@ -251,3 +251,16 @@ public static class OutputPackaging
         return zipPath;
     }
 }
+
+/// <summary>Output naming shared by tools: never overwrites, “name (2).pdf” style.</summary>
+public static class OutputNames
+{
+    public static string Unique(string path)
+    {
+        if (!File.Exists(path)) return path;
+        var dir = Path.GetDirectoryName(path)!; var stem = Path.GetFileNameWithoutExtension(path); var ext = Path.GetExtension(path);
+        for (int k = 2; ; k++) { var p = Path.Combine(dir, $"{stem} ({k}){ext}"); if (!File.Exists(p)) return p; }
+    }
+
+    public static string Safe(string name) => PageImageExporter.Sanitize(name);
+}

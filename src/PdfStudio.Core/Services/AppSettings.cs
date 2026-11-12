@@ -115,6 +115,11 @@ public sealed class AppSettings
     public bool RestoreOpenTabs { get; set; } = true;
     public Dictionary<string, string> Shortcuts { get; set; } = new();
     public List<string> FavoriteTools { get; set; } = new() { "edit", "annotate", "pages", "ocr", "sign", "copilot" };
+    // i ♡ tools
+    public List<string> FavouriteSuiteTools { get; set; } = new() { "merge", "compress", "pdf-to-word" };
+    public List<string> RecentSuiteTools { get; set; } = new();
+    public string? VeraPdfPath { get; set; }
+    public string? LastToolOutputFolder { get; set; }
 
     [JsonIgnore] public string? FilePath { get; private set; }
 

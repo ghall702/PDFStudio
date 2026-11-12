@@ -28,6 +28,20 @@ public partial class HomeView : UserControl
 
     private void Nav_Checked(object s, RoutedEventArgs e) => Show((string)((FrameworkElement)s).Tag);
 
+    private void ILoveTools_Click(object s, RoutedEventArgs e) { ((RadioButton)s).IsChecked = false; _main.OpenToolsDashboard(); }
+
+    private Button ILoveToolsButton()
+    {
+        var text = new TextBlock { FontWeight = FontWeights.SemiBold };
+        text.Inlines.Add(new System.Windows.Documents.Run("i "));
+        text.Inlines.Add(new System.Windows.Documents.Run("♥") { Foreground = new SolidColorBrush(Color.FromRgb(0xE5, 0x38, 0x3B)) });
+        text.Inlines.Add(new System.Windows.Documents.Run(" tools"));
+        var b = new Button { Content = text, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 10, 0), ToolTip = "Every PDF tool in one place (Ctrl+T)" };
+        System.Windows.Automation.AutomationProperties.SetName(b, "i love tools");
+        b.Click += (_, _) => _main.OpenToolsDashboard();
+        return b;
+    }
+
     private void Show(string page)
     {
         _page = page;
@@ -71,6 +85,9 @@ public partial class HomeView : UserControl
         customize.Click += (_, _) => CustomizeTools();
         DockPanel.SetDock(customize, Dock.Right);
         head.Children.Add(customize);
+        var tools = ILoveToolsButton();
+        DockPanel.SetDock(tools, Dock.Right);
+        head.Children.Add(tools);
         head.Children.Add(Title("Home"));
         Page.Children.Add(head);
 
@@ -139,6 +156,12 @@ public partial class HomeView : UserControl
     {
         var head = new DockPanel();
         Page.Children.Add(Title("Tools to get started"));
+        var banner = new Border { Background = (Brush)FindResource("AccentSoft"), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 0, 0, 16), Cursor = Cursors.Hand };
+        var bt = new DockPanel();
+        var open = ILoveToolsButton(); DockPanel.SetDock(open, Dock.Right); bt.Children.Add(open);
+        bt.Children.Add(new TextBlock { Text = "All 30+ PDF tools — merge, split, compress, convert, PDF/A, repair, forms, workflows — are in i ♡ tools.", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("TextPrimary") });
+        banner.Child = bt;
+        Page.Children.Add(banner);
         foreach (var g in ToolCatalog.ByCategory)
         {
             Page.Children.Add(new TextBlock { Text = g.Key, Style = (Style)FindResource("H2"), Margin = new Thickness(0, 18, 0, 12) });

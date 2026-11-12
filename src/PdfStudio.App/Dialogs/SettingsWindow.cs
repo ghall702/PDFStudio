@@ -267,6 +267,9 @@ public sealed class SettingsWindow : Window
                 Choice("OCR resolution", new[] { 200, 300, 400 }, S.OcrDpi, v => S.OcrDpi = v, v => $"{v} dpi");
                 TextRow("Tesseract executable (optional)", S.TesseractPath ?? "", v => { S.TesseractPath = string.IsNullOrWhiteSpace(v) ? null : v; Core.Ocr.TesseractEngine.ConfiguredPath = S.TesseractPath; });
                 Toggle("Word export: preserve layout by default", S.WordPreserveLayoutDefault, v => S.WordPreserveLayoutDefault = v);
+                Group("PDF/A and HTML");
+                TextRow("veraPDF validator (optional)", S.VeraPdfPath ?? "", v => S.VeraPdfPath = string.IsNullOrWhiteSpace(v) ? null : v);
+                Note($"veraPDF: {(S.VeraPdfPath ?? Core.Tools.PdfAValidator.FindVeraPdf() ?? "not found — PDF/A results are checked by PDF Studio but not certified")}. HTML to PDF browser: {(Core.Conversion.HtmlToPdf.FindBrowser() ?? "not found")}.");
                 Group("Office conversion");
                 Note($"Microsoft Office: {(Type.GetTypeFromProgID("Word.Application") != null ? "found" : "not found")} · LibreOffice: {(Core.Conversion.PdfConverter.FindLibreOffice() ?? "not found")}");
                 break;
@@ -295,7 +298,7 @@ public sealed class SettingsWindow : Window
             case "finder": BuildFinder(); break;
             case "shortcuts":
                 Header("Keyboard Shortcuts");
-                foreach (var (k, d) in new[] { ("Ctrl+O", "Open"), ("Ctrl+S", "Save"), ("Ctrl+Shift+S", "Save As"), ("Ctrl+P", "Print"), ("Ctrl+F", "Find"), ("Ctrl+Z", "Undo"), ("Ctrl+Y", "Redo"),
+                foreach (var (k, d) in new[] { ("Ctrl+O", "Open"), ("Ctrl+T", "i ♡ tools"), ("Ctrl+S", "Save"), ("Ctrl+Shift+S", "Save As"), ("Ctrl+P", "Print"), ("Ctrl+F", "Find"), ("Ctrl+Z", "Undo"), ("Ctrl+Y", "Redo"),
                     ("Ctrl+C / Ctrl+V / Ctrl+X", "Copy / paste / cut (text, images, pages)"), ("Ctrl+A", "Select all pages (page grid)"), ("Ctrl+ + / Ctrl+ −", "Zoom in / out"), ("Ctrl+0", "Fit width"), ("Ctrl+1", "Actual size"),
                     ("Ctrl+mouse wheel / pinch", "Zoom at the pointer"), ("Ctrl+Tab", "Next tab"), ("Ctrl+W", "Close tab"), ("Delete", "Delete selection"), ("F11", "Full screen"),
                     ("Ctrl+Alt+G", "Page thumbnails"), ("Ctrl+Alt+S", "Sidebar"), ("Space / Shift+Space", "Page down / up"), ("Middle-drag or Space+drag", "Pan"), ("Ctrl+,", "Settings") })

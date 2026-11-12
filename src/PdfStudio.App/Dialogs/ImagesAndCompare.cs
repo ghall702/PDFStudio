@@ -101,7 +101,7 @@ public static class ExtractImagesWindow
 /// <summary>Side-by-side comparison with synchronised scrolling and a per-page word diff.</summary>
 public static class CompareWindow
 {
-    public static void Show(Window owner, PdfDocument a, PdfDocument b, bool ownsA)
+    public static void Show(Window owner, PdfDocument a, PdfDocument b, bool ownsA, bool diff = true)
     {
         var w = new Window
         {
@@ -130,11 +130,29 @@ public static class CompareWindow
         w.Loaded += async (_, _) =>
         {
             va.Document = a; vb.Document = b;
+            if (!diff)
+            {
+                // Translation review: synchronised side-by-side reading, no word diff (the languages differ).
+                w.Title = $"Original ↔ Translation — {a.DisplayName}";
+                list.Children.Add(Ui.Text("Side by side", 15, true));
+                list.Children.Add(Ui.Text("Scrolling is synchronised: the original is on the left, the translation on the right.", 12.5, secondary: true));
+                return;
+            }
             list.Children.Add(Ui.Text("Differences", 15, true));
             var status = Ui.Text("Comparing…", 12, secondary: true);
             list.Children.Add(status);
             var results = await Task.Run(() => PdfCompare.Compare(a, b));
             status.Text = $"{results.Count(r => r.Changes > 0 || r.VisualDifference > 0.01)} page(s) differ";
+            var export = new Button { Content = "Export comparison report…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 4) };
+            export.Click += async (_, _) =>
+            {
+                var path = await AppServices.Dialogs.SaveAsync(w, "Save comparison report", $"Comparison - {a.DisplayName} vs {b.DisplayName}.docx", a.FilePath != null ? System.IO.Path.GetDirectoryName(a.FilePath) : null,
+                    FileFilter.Word, new FileFilter("Markdown", "md"), FileFilter.Text);
+                if (path == null) return;
+                try { PdfCompare.WriteReport(results, a.DisplayName, b.DisplayName, path); await AppServices.Finder.NotifyExportedAsync(new[] { path }); MainWindow.Instance?.ShowToast("Comparison report saved"); }
+                catch (Exception ex) { Ui.Error("Report", ex); }
+            };
+            list.Children.Add(export);
             foreach (var r in results)
             {
                 if (r.Changes == 0 && r.VisualDifference < 0.01) continue;
@@ -152,4 +170,36 @@ public static class CompareWindow
     }
 
 
+}
+
+/// <summary>Compare PDF from i ♡ tools: two dropped files, or the open document plus one more.</summary>
+public static class CompareLauncher
+{
+    public static async Task LaunchAsync(ToolLaunch l)
+    {
+        var pdfs = l.Files.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)).ToList();
+        var main = l.Main;
+        PdfDocument? a = null; bool ownsA = true;
+        string? pathB = null;
+        if (pdfs.Count >= 2) { a = await main.OpenWithPasswordAsync(pdfs[0]); pathB = pdfs[1]; }
+        else
+        {
+            if (pdfs.Count == 1) a = await main.OpenWithPasswordAsync(pdfs[0]);
+            else if (l.Current?.Document is { IsDisposed: false } cur) { a = cur; ownsA = false; }
+            else
+            {
+                var fa = await AppServices.Dialogs.OpenAsync(main, "Choose the first PDF", false, FileFilter.Pdf);
+                if (fa.Length == 0) return;
+                a = await main.OpenWithPasswordAsync(fa[0]);
+            }
+            if (a == null) return;
+            var fb = await AppServices.Dialogs.OpenAsync(main, $"Choose the PDF to compare with “{a.DisplayName}”", false, FileFilter.Pdf);
+            if (fb.Length == 0) { if (ownsA) a.Dispose(); return; }
+            pathB = fb[0];
+        }
+        if (a == null) return;
+        var b = await main.OpenWithPasswordAsync(pathB!);
+        if (b == null) { if (ownsA) a.Dispose(); return; }
+        CompareWindow.Show(main, a, b, ownsA);
+    }
 }

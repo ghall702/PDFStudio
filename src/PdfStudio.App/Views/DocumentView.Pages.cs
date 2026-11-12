@@ -17,6 +17,9 @@ public partial class DocumentView
 {
     // ------------------------------------------------------------------ page operations
 
+    /// <summary>Pages explicitly selected in the grid or sidebar (empty when nothing is selected).</summary>
+    public IReadOnlyList<int> ExplicitSelectedPages => (Tab.Mode == DocumentMode.Pages ? Grid : Thumbs).Selection.OrderBy(i => i).ToList();
+
     private IReadOnlyList<int> SelectedPages
     {
         get
@@ -174,6 +177,21 @@ public partial class DocumentView
     {
         CommitTextEdit();
         if (Document.FilePath == null) return await SaveAsAsync();
+        if (RedactedSinceSave)
+        {
+            int choice = Ui.Message("Save redacted document", "Redacted documents are saved as a separate copy by default, so the original stays intact for your records.", "Save redacted copy…", "Replace original", "Cancel");
+            if (choice is 2 or < 0) return false;
+            if (choice == 0)
+            {
+                var copy = await AppServices.Dialogs.SaveAsync(Window.GetWindow(this), "Save redacted copy", Document.DisplayName + " (redacted).pdf", DefaultFolder, FileFilter.Pdf);
+                if (copy == null) return false;
+                if (copy.Equals(Document.FilePath, StringComparison.OrdinalIgnoreCase) && !Ui.Confirm("Replace original?", "That's the original file. Replace it with the redacted version?", "Replace")) return false;
+                if (!await SaveToAsync(copy)) return false;
+                RedactedSinceSave = false;
+                return true;
+            }
+            RedactedSinceSave = false;
+        }
         if (Document.SignatureCount > 0 && Document.Undo.CanUndo && AppServices.Settings.WarnBeforeInvalidatingSignatures
             && !Ui.Confirm("Digital signatures", "This document is digitally signed. Saving your changes will invalidate the existing signatures.", "Save anyway")) return false;
         return await SaveToAsync(Document.FilePath);

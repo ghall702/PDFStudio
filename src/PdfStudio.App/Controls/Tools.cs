@@ -565,3 +565,70 @@ public sealed class MeasureTool : ToolBase
         dc.DrawText(ft, mid);
     }
 }
+
+/// <summary>Draws rectangles for new form fields (Forms ▸ add field); the host turns them into pending fields.</summary>
+public sealed class FieldTool : ToolBase
+{
+    public FieldTool(IEditorHost host) : base(host) { }
+    public override Cursor Cursor => Cursors.Cross;
+    public Core.Editing.NewFieldKind Kind { get; set; } = Core.Editing.NewFieldKind.Text;
+    public List<Core.Editing.NewFormField> Pending { get; } = new();
+    /// <summary>Called with a drawn rectangle; returns the configured field or null (cancelled).</summary>
+    public Func<Core.Editing.NewFieldKind, int, RectF, Core.Editing.NewFormField?>? Configure { get; set; }
+    public event Action? PendingChanged;
+    private int _page = -1;
+    private PagePoint _start, _cur;
+    private bool _active;
+
+    public override bool OnPointerDown(PdfView view, PagePoint? at, Point vp, MouseButtonEventArgs e)
+    {
+        if (at is not { } p) return false;
+        _page = p.Page; _start = _cur = p; _active = true;
+        return true;
+    }
+
+    public override void OnPointerMove(PdfView view, PagePoint? at, Point vp, MouseEventArgs e)
+    {
+        if (_active && at is { } p && p.Page == _page) { _cur = p; view.InvalidateOverlay(); }
+    }
+
+    public override void OnPointerUp(PdfView view, PagePoint? at, Point vp, MouseButtonEventArgs e)
+    {
+        if (!_active) return;
+        _active = false;
+        double w = Math.Abs(_cur.X - _start.X), h = Math.Abs(_cur.Y - _start.Y);
+        // A click (no drag) places a default-sized field.
+        if (w < 4 || h < 4)
+        {
+            (w, h) = Kind is Core.Editing.NewFieldKind.CheckBox or Core.Editing.NewFieldKind.Radio ? (14, 14) : (180, 22);
+            _cur = new PagePoint(_start.Page, _start.X + w, _start.Y + h);
+        }
+        var r = Geo(_page).ToPdf((float)Math.Min(_start.X, _cur.X), (float)Math.Min(_start.Y, _cur.Y), (float)w, (float)h);
+        var f = Configure?.Invoke(Kind, _page, r);
+        if (f != null) { Pending.Add(f); PendingChanged?.Invoke(); }
+        view.InvalidateOverlay();
+    }
+
+    public override bool OnKey(PdfView view, KeyEventArgs e)
+    {
+        if (e.Key is Key.Back or Key.Delete && Pending.Count > 0) { Pending.RemoveAt(Pending.Count - 1); PendingChanged?.Invoke(); view.InvalidateOverlay(); return true; }
+        return false;
+    }
+
+    private static readonly Brush FieldFill = Freeze(new SolidColorBrush(Color.FromArgb(50, 94, 92, 230)));
+    private static readonly Pen FieldPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(94, 92, 230)), 1.5));
+    private static readonly Typeface Face = new("Segoe UI");
+
+    public override void DrawOverlay(PdfView view, DrawingContext dc)
+    {
+        foreach (var f in Pending)
+        {
+            var r = ToContent(view, f.PageIndex, f.Rect);
+            dc.DrawRoundedRectangle(FieldFill, FieldPen, r, 3, 3);
+            var label = new FormattedText((f.Kind switch { Core.Editing.NewFieldKind.CheckBox => "☑ ", Core.Editing.NewFieldKind.Radio => "◉ ", Core.Editing.NewFieldKind.Dropdown => "▾ ", _ => "" }) + (f.Kind == Core.Editing.NewFieldKind.Radio ? f.Group + ": " + f.Value : f.Name),
+                System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, 10.5, FieldPen.Brush, 1.25);
+            dc.DrawText(label, new Point(r.X, Math.Max(0, r.Y - 14)));
+        }
+        if (_active) dc.DrawRectangle(FieldFill, FieldPen, view.ContentRect(_page, new Rect(new Point(_start.X, _start.Y), new Point(_cur.X, _cur.Y))));
+    }
+}

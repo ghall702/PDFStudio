@@ -20,6 +20,8 @@ public partial class App : Application
         base.OnStartup(e);
         var args = e.Args;
         int bench = Array.FindIndex(args, a => a.Equals("--benchmark", StringComparison.OrdinalIgnoreCase));
+        int selftest = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
+        if (selftest >= 0) bench = selftest; // same single-instance bypass
         var files = args.Where(a => !a.StartsWith("--")).Where((a, i) => bench < 0 || Array.IndexOf(args, a) != bench + 1).ToArray();
 
         DispatcherUnhandledException += OnUiException;
@@ -47,6 +49,13 @@ public partial class App : Application
 
         var w = new MainWindow();
         MainWindow = w;
+        if (selftest >= 0)
+        {
+            var outPath = selftest + 1 < args.Length ? args[selftest + 1] : "selftest-results.json";
+            w.ContentRendered += async (_, _) => await SelfTest.RunAsync(w, outPath);
+            w.Show();
+            return;
+        }
         if (bench >= 0)
         {
             var target = bench + 1 < args.Length ? args[bench + 1] : null;
@@ -311,5 +320,67 @@ public static class UpdateCheck
                 w.ShowToast($"PDF Studio {latest} is available — Settings ▸ About & Updates", 8);
         }
         catch { } // offline, private repository or no releases: stay silent
+    }
+}
+
+/// <summary>
+/// <c>PDFStudio.exe --selftest out.json</c>: UI smoke test for CI on Windows. Checks the i ♡ tools registry and search,
+/// renders the dashboard at several window widths and DPI scales (no horizontal overflow), opens every tool window and
+/// the workflow builder, then exits with 0 only if everything passed.
+/// </summary>
+public static class SelfTest
+{
+    public static async Task RunAsync(MainWindow w, string output)
+    {
+        var results = new List<object>();
+        bool allOk = true;
+        void Check(string name, bool ok, string? detail = null) { results.Add(new { name, ok, detail }); allOk &= ok; }
+        async Task Idle() { await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); }
+        try
+        {
+            var tools = ToolSuite.All;
+            Check("registry: unique ids", tools.Select(t => t.Id).Distinct().Count() == tools.Count);
+            Check("registry: every category has tools", Enum.GetValues<SuiteCategory>().Where(c => c != SuiteCategory.Workflows).All(c => tools.Any(t => t.Category == c)));
+            Check("registry: 32+ tools", tools.Count >= 32, tools.Count.ToString());
+            foreach (var t in tools.Where(t => !t.Interactive && t.Id is not ("compare" or "scan")))
+            {
+                try { Dialogs.SuiteJobs.Get(t.Id); Check("job: " + t.Id, true); } catch (Exception ex) { Check("job: " + t.Id, false, ex.Message); }
+            }
+            foreach (var t in tools.Where(t => t.WorkflowStep != null)) Check("workflow step exists: " + t.Id, Core.Workflows.WorkflowSteps.Find(t.WorkflowStep!) != null);
+            Check("search: compress", ToolSuite.Search("compress").FirstOrDefault()?.Id == "compress");
+            var word = ToolSuite.Search("word").Select(t => t.Id).ToList();
+            Check("search: word", word.Contains("pdf-to-word") && word.Contains("word-to-pdf"), string.Join(",", word));
+            var images = ToolSuite.Search("images").Select(t => t.Id).ToList();
+            Check("search: images", images.Contains("pdf-to-jpg") && images.Contains("jpg-to-pdf") && images.Contains("edit"), string.Join(",", images));
+
+            w.OpenToolsDashboard();
+            var dash = Views.ToolsDashboard.Find(w);
+            foreach (var (width, scale) in new[] { (640.0, 1.0), (1024.0, 1.0), (1600.0, 1.0), (1024.0, 1.25), (800.0, 1.5) })
+            {
+                w.WindowState = WindowState.Normal;
+                w.Width = width; w.Height = 820;
+                if (dash != null) dash.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
+                w.UpdateLayout(); await Idle(); await Task.Delay(150); w.UpdateLayout();
+                var (right, viewport, cards) = dash?.Measurements() ?? (0, 0, 0);
+                Check($"dashboard {width}px @{scale:P0}: nothing cut off horizontally", right <= viewport + 1, $"rightmost {right:0}, visible width {viewport:0}");
+                Check($"dashboard {width}px @{scale:P0}: cards rendered", cards >= 30, cards.ToString());
+            }
+            if (dash != null) dash.LayoutTransform = Transform.Identity;
+            foreach (var t in tools.Where(t => !t.Interactive && t.Id is not ("compare" or "scan")))
+            {
+                try
+                {
+                    var host = Dialogs.ToolHost.Create(new ToolLaunch(w, Array.Empty<string>(), null), t.Id);
+                    host.Show(); await Idle(); host.Width = 480; host.UpdateLayout(); await Idle(); host.Close();
+                    Check("tool window: " + t.Id, true);
+                }
+                catch (Exception ex) { Check("tool window: " + t.Id, false, ex.Message); }
+            }
+            try { Dialogs.WorkflowWindow.Open(w, null, Array.Empty<string>()); await Idle(); foreach (var win in Application.Current.Windows.OfType<Dialogs.WorkflowWindow>().ToList()) win.Close(); Check("workflow builder opens", true); }
+            catch (Exception ex) { Check("workflow builder opens", false, ex.Message); }
+        }
+        catch (Exception ex) { Check("self-test crashed", false, ex.ToString()); }
+        File.WriteAllText(output, JsonSerializer.Serialize(new { passed = allOk, results }, new JsonSerializerOptions { WriteIndented = true }));
+        Environment.Exit(allOk ? 0 : 1);
     }
 }

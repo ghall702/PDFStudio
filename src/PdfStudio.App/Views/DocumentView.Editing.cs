@@ -203,6 +203,7 @@ public partial class DocumentView
 
     private int _imagePage = -1;
     private PageImage? _image;
+    public bool HasSelectedImage => _image != null;
 
     public void SelectImage(int page, PageImage image)
     {
@@ -419,6 +420,87 @@ public partial class DocumentView
         SetStatus($"{n} area(s) marked. Review them, then Apply redactions.");
     }
 
+    // ------------------------------------------------------------------ form creation
+
+    private Core.Editing.NewFormField? ConfigureNewField(Core.Editing.NewFieldKind kind, int page, RectF rect)
+    {
+        int n = _fields.Pending.Count + (Document.HasForms ? 100 : 0) + 1;
+        switch (kind)
+        {
+            case Core.Editing.NewFieldKind.Radio:
+            {
+                var lastGroup = _fields.Pending.LastOrDefault(f => f.Kind == Core.Editing.NewFieldKind.Radio)?.Group ?? "Choice";
+                var f = new FormDialog("Radio button", "Buttons with the same group name are exclusive.", "Add");
+                f.TextField("group", "Group", lastGroup);
+                f.TextField("value", "This option", "Option " + (_fields.Pending.Count(x => x.Group == lastGroup) + 1));
+                if (!f.Show()) return null;
+                return new Core.Editing.NewFormField { Kind = kind, PageIndex = page, Rect = rect, Group = f.Str("group"), Value = f.Str("value"), Name = f.Str("group") };
+            }
+            case Core.Editing.NewFieldKind.Dropdown:
+            {
+                var f = new FormDialog("Drop-down", null, "Add");
+                f.TextField("name", "Name", "Choice " + n);
+                f.TextField("options", "Options (one per line)", "Option 1\nOption 2\nOption 3", multiline: true);
+                if (!f.Show()) return null;
+                var opts = f.Str("options").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                return new Core.Editing.NewFormField { Kind = kind, PageIndex = page, Rect = rect, Name = f.Str("name"), Options = opts };
+            }
+            default:
+            {
+                var name = Ui.Prompt(kind == Core.Editing.NewFieldKind.CheckBox ? "Check box" : "Text field", "Field name", (kind == Core.Editing.NewFieldKind.CheckBox ? "Check box " : "Field ") + n);
+                if (name == null) return null;
+                return new Core.Editing.NewFormField { Kind = kind, PageIndex = page, Rect = rect, Name = name, Multiline = kind == Core.Editing.NewFieldKind.Text && rect.Height > 40 };
+            }
+        }
+    }
+
+    private async void DetectFormFields()
+    {
+        SetStatus("Looking for form fields…");
+        int pages = Math.Min(Document.PageCount, 200);
+        var found = await Task.Run(() =>
+        {
+            var list = new List<Core.Editing.NewFormField>();
+            for (int p = 0; p < pages; p++) { try { list.AddRange(Core.Editing.FormFieldDetector.Detect(Document, p)); } catch { } }
+            return list;
+        });
+        foreach (var f in found.Where(f => !_fields.Pending.Any(x => x.PageIndex == f.PageIndex && Math.Abs(x.Rect.Left - f.Rect.Left) < 2 && Math.Abs(x.Rect.Bottom - f.Rect.Bottom) < 2))) _fields.Pending.Add(f);
+        View.Tool = _fields;
+        View.InvalidateOverlay();
+        BuildSubToolbar();
+        SetStatus(found.Count == 0 ? "No fields detected. Use Text field / Check box to add them." : $"{found.Count} field(s) detected from lines and boxes — check them (Backspace removes the last), then Create fillable PDF.");
+    }
+
+    private async Task CreateFillableAsync()
+    {
+        var fields = _fields.Pending.ToList();
+        if (fields.Count == 0) return;
+        var target = await AppServices.Dialogs.SaveAsync(Window.GetWindow(this), "Save fillable PDF", Document.DisplayName + " (fillable).pdf", DefaultFolder, FileFilter.Pdf);
+        if (target == null) return;
+        var doc = Document;
+        try
+        {
+            await Task.Run(() =>
+            {
+                string src = doc.FilePath != null && !doc.IsDirty ? doc.FilePath : Path.Combine(Path.GetTempPath(), "pdfstudio-form-" + Guid.NewGuid().ToString("N") + ".pdf");
+                if (src != doc.FilePath) doc.Save(src, new SaveOptions { BecomeDocumentPath = false });
+                var dst = src.Equals(target, StringComparison.OrdinalIgnoreCase) ? target + ".new" : target;
+                Core.Editing.FormBuilder.AddFields(src, dst, fields, doc.Password);
+                if (dst != target) File.Move(dst, target, true);
+            });
+            _fields.Pending.Clear();
+            BuildSubToolbar();
+            await AppServices.Finder.NotifyExportedAsync(new[] { target });
+            await _main.OpenFilesAsync(new[] { target });
+            _main.CurrentView?.SetMode(DocumentMode.Forms);
+            _main.ShowToast($"{fields.Count} interactive field(s) created");
+        }
+        catch (Exception ex) { Ui.Error("Create form", ex); }
+    }
+
+    /// <summary>Set after redacting: the next Save offers a separate redacted copy (default) instead of replacing the original.</summary>
+    internal bool RedactedSinceSave { get; set; }
+
     private void ApplyRedactions()
     {
         if (_redact.Marks.Count == 0) { SetStatus("Mark areas first (drag on the page, or Search & mark)."); return; }
@@ -430,6 +512,7 @@ public partial class DocumentView
             if (!r.Verified && r.Warning != null) warnings.Add($"Page {page + 1}: {r.Warning}");
         }
         _redact.Marks.Clear();
+        RedactedSinceSave = true;
         View.InvalidateOverlay();
         if (warnings.Count > 0) Ui.Message("Check these pages", string.Join("\n", warnings));
         else SetStatus("Redactions applied and verified — save to make them permanent in the file.");
@@ -441,17 +524,56 @@ public partial class DocumentView
         _redact.Marks.TryGetValue(page, out var rects);
         if (!Ui.Confirm("Redact by flattening page?", $"Page {page + 1} becomes a single image with the marked areas blacked out. Nothing on this page will remain as text.", "Flatten")) return;
         Redactor.RedactByFlattening(Document, page, rects ?? new List<RectF>());
+        RedactedSinceSave = true;
         _redact.Marks.Remove(page);
         View.InvalidateOverlay();
     }
 }
 
 /// <summary>Saved signatures (PNG files in %APPDATA%; never uploaded).</summary>
+/// <summary>
+/// Saved signatures for reuse: encrypted with Windows DPAPI for the current user (readable only by this Windows account
+/// on this PC), stored under %APPDATA%\PDF Studio\Signatures, never uploaded. Older plain PNGs are migrated on first use.
+/// </summary>
 public static class SignatureStore
 {
+    private static readonly byte[] Entropy = System.Text.Encoding.UTF8.GetBytes("PDFStudio.Signature.v1");
     private static string Folder { get { var d = System.IO.Path.Combine(Core.Services.AppSettings.AppDataFolder, "Signatures"); Directory.CreateDirectory(d); return d; } }
-    public static IEnumerable<byte[]> All() => Directory.EnumerateFiles(Folder, "*.png").OrderByDescending(File.GetLastWriteTime).Take(6).Select(File.ReadAllBytes);
-    public static void Add(byte[] png) => File.WriteAllBytes(System.IO.Path.Combine(Folder, DateTime.Now.Ticks + ".png"), png);
+
+    public static IEnumerable<byte[]> All()
+    {
+        Migrate();
+        foreach (var f in Directory.EnumerateFiles(Folder, "*.sig").OrderByDescending(File.GetLastWriteTime).Take(6))
+        {
+            byte[]? png = null;
+            try { png = System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(f), Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser); } catch { }
+            if (png != null) yield return png;
+        }
+    }
+
+    public static void Add(byte[] png)
+        => File.WriteAllBytes(System.IO.Path.Combine(Folder, DateTime.Now.Ticks + ".sig"), System.Security.Cryptography.ProtectedData.Protect(png, Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+
+    public static void Delete(byte[] png)
+    {
+        foreach (var f in Directory.EnumerateFiles(Folder, "*.sig"))
+        {
+            try
+            {
+                var data = System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(f), Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                if (data.AsSpan().SequenceEqual(png)) { File.Delete(f); return; }
+            }
+            catch { }
+        }
+    }
+
+    private static void Migrate()
+    {
+        foreach (var f in Directory.EnumerateFiles(Folder, "*.png").ToList())
+        {
+            try { Add(File.ReadAllBytes(f)); File.SetLastWriteTime(Directory.EnumerateFiles(Folder, "*.sig").OrderByDescending(File.GetCreationTime).First(), File.GetLastWriteTime(f)); File.Delete(f); } catch { }
+        }
+    }
 }
 
 /// <summary>Renders a rubber-stamp style image (transparent PNG).</summary>

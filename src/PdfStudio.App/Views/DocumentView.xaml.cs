@@ -26,6 +26,7 @@ public partial class DocumentView : UserControl, IEditorHost
     private readonly EditTool _edit;
     private readonly RedactTool _redact;
     private readonly MeasureTool _measure;
+    private readonly FieldTool _fields;
     private readonly AnnotateTool _annotate;
     private ToggleButton? _gridToggle, _sidebarToggle, _copilotToggle;
     private ComboBox _zoomBox = null!;
@@ -41,6 +42,8 @@ public partial class DocumentView : UserControl, IEditorHost
         _edit = new EditTool(this);
         _redact = new RedactTool(this);
         _measure = new MeasureTool(this);
+        _fields = new FieldTool(this) { Configure = ConfigureNewField };
+        _fields.PendingChanged += () => { if (Tab.Mode == DocumentMode.Forms) BuildSubToolbar(); };
         _annotate = new AnnotateTool(this, AnnotationTool.Highlight);
         var s = AppServices.Settings;
         View.Hub = Grid.Hub = Thumbs.Hub = AppServices.Hub;
@@ -123,6 +126,23 @@ public partial class DocumentView : UserControl, IEditorHost
         return b;
     }
 
+    /// <summary>The “i ♡ tools” toolbar button (shared look with the Home screen).</summary>
+    public static Button ToolsButton(Action click)
+    {
+        var text = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        text.Inlines.Add(new System.Windows.Documents.Run("i "));
+        text.Inlines.Add(new System.Windows.Documents.Run("♥") { Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x50)) });
+        text.Inlines.Add(new System.Windows.Documents.Run(" tools"));
+        var b = new Button
+        {
+            Content = new Border { CornerRadius = new CornerRadius(8), BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), BorderThickness = new Thickness(1), Padding = new Thickness(10, 3, 10, 4), Child = text },
+            Style = (Style)Application.Current.FindResource("ToolbarButton"), ToolTip = "i ♡ tools — every PDF tool (Ctrl+T)", Margin = new Thickness(2, 0, 2, 0),
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, "i love tools");
+        b.Click += (_, _) => click();
+        return b;
+    }
+
     private static Separator Sep() => new() { Width = 1, Margin = new Thickness(8, 10, 8, 10), Background = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)) };
 
     private void BuildToolbars()
@@ -148,6 +168,8 @@ public partial class DocumentView : UserControl, IEditorHost
         Mode(DocumentMode.Sign, Glyphs.Signature, "Sign");
         Mode(DocumentMode.Redact, Glyphs.Redact, "Redact");
         Mode(DocumentMode.Measure, Glyphs.Ruler, "Measure");
+        ModeTools.Children.Add(Sep());
+        ModeTools.Children.Add(ToolsButton(() => _main.OpenToolsDashboard()));
 
         IconButton(Glyphs.Undo, "Undo (Ctrl+Z)", Undo, RightTools);
         IconButton(Glyphs.Redo, "Redo (Ctrl+Y)", Redo, RightTools);
@@ -301,17 +323,38 @@ public partial class DocumentView : UserControl, IEditorHost
                 ((Button)del).Foreground = (Brush)FindResource("Danger");
                 break;
             case DocumentMode.Forms:
-                SubTools.Children.Add(Ui.Text(Document.HasForms ? "Click a field to fill it. Tab moves to the next field." : "This document has no interactive form fields. Use Annotate ▸ Text box to type on it.", 13, secondary: true));
+            {
+                var fill = (RadioButton)Sub(Glyphs.Edit, Document.HasForms ? "Fill" : "Fill (no fields yet)", () => View.Tool = _select, true, "form");
+                if (View.Tool != _fields) fill.IsChecked = true;
+                void Field(string glyph, string text, Core.Editing.NewFieldKind k)
+                {
+                    var b = (RadioButton)Sub(glyph, text, () => { _fields.Kind = k; View.Tool = _fields; SetStatus($"Drag on the page to place a {text.ToLowerInvariant()} (or click for a default size). Backspace removes the last one."); }, true, "form");
+                    if (View.Tool == _fields && _fields.Kind == k) b.IsChecked = true;
+                }
+                SubTools.Children.Add(new Separator { Width = 1, Margin = new Thickness(8, 10, 8, 10) });
+                Sub("\uE721", "Detect fields", DetectFormFields);
+                Field(Glyphs.Text, "Text field", Core.Editing.NewFieldKind.Text);
+                Field(Glyphs.Check, "Check box", Core.Editing.NewFieldKind.CheckBox);
+                Field("\uECCB", "Radio button", Core.Editing.NewFieldKind.Radio);
+                Field(Glyphs.ChevronDown, "Drop-down", Core.Editing.NewFieldKind.Dropdown);
+                if (_fields.Pending.Count > 0)
+                {
+                    var create = Sub(Glyphs.Form, $"Create fillable PDF ({_fields.Pending.Count})", () => _ = CreateFillableAsync());
+                    ((Button)create).FontWeight = FontWeights.SemiBold;
+                    Sub(Glyphs.Close, "Clear", () => { _fields.Pending.Clear(); View.InvalidateOverlay(); BuildSubToolbar(); });
+                }
                 if (Document.HasForms) { Sub(Glyphs.Check, "Flatten form", () => { if (Ui.Confirm("Flatten form?", "Fields become ordinary page content and can no longer be edited.")) { Document.FlattenPages(Enumerable.Range(0, Document.PageCount).ToList()); ClearForms(); } }); }
                 break;
+            }
             case DocumentMode.Sign:
                 Sub(Glyphs.Signature, "Create signature", () => CreateSignature());
                 foreach (var sig in SignatureStore.All())
                 {
                     var bytes = sig;
                     var img = new Image { Source = WpfBitmaps.FromEncoded(bytes, 200), Height = 28, Margin = new Thickness(2) };
-                    var b = new Button { Style = (Style)FindResource("SubToolbarButton"), Content = img, ToolTip = "Click, then click on the page to place" };
+                    var b = new Button { Style = (Style)FindResource("SubToolbarButton"), Content = img, ToolTip = "Click, then click on the page to place. Right-click to delete." };
                     b.Click += (_, _) => { _pendingStamp = bytes; SetStatus("Click on the page where the signature should go."); };
+                    b.MouseRightButtonUp += (_, e) => { e.Handled = true; if (Ui.Confirm("Delete signature?", "This saved signature will be removed from this PC.", "Delete")) { SignatureStore.Delete(bytes); BuildSubToolbar(); } };
                     SubTools.Children.Add(b);
                 }
                 break;

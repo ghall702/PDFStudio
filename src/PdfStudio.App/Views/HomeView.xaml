@@ -33,6 +33,9 @@
                     <RadioButton Style="{StaticResource SidebarItem}" GroupName="nav" Tag="favorites" Checked="Nav_Checked">
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE735;" Margin="0,0,12,0"/><TextBlock Text="Favorites"/></StackPanel>
                     </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarItem}" GroupName="tools-link" Click="ILoveTools_Click" ToolTip="Every PDF tool in one place (Ctrl+T)">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#x2665;" Foreground="#FFE5383B" FontSize="15" Width="16" TextAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="i &#x2665; tools"/></StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </DockPanel>
         </Border>

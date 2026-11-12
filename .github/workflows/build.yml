@@ -73,6 +73,16 @@ jobs:
           Get-Content artifacts/bench/app-benchmark.json
           if ($p.ExitCode -ne 0) { throw "App benchmark reported an error" }
 
+      - name: UI self-test (i ♡ tools registry, dashboard layout at several widths/DPI, every tool window)
+        shell: pwsh
+        continue-on-error: true   # needs an interactive desktop session
+        run: |
+          New-Item -ItemType Directory -Force artifacts/bench | Out-Null
+          $p = Start-Process publish/win-x64/PDFStudio.exe -ArgumentList '--selftest', "$PWD/artifacts/bench/ui-selftest.json" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "UI self-test timed out" }
+          Get-Content artifacts/bench/ui-selftest.json
+          if ($p.ExitCode -ne 0) { throw "UI self-test reported failures" }
+
       - name: Remove large generated PDFs
         if: always()
         shell: pwsh

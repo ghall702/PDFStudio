@@ -638,7 +638,9 @@ public sealed class ToolRunner
         f.Choice("pages", "Pages", new[] { "All pages", "Current page", "Range" }, "All pages");
         f.TextField("range", "Range", "");
         f.Radio("output", "Output", new (string, string, string?)[] { ("docx", "Editable Word document", null), ("pdf", "Translated PDF", "Created from the translated Word document (needs Microsoft Office or LibreOffice).") }, "docx");
+        f.Check("sideBySide", "When it's a PDF, open the original and the translation side by side", true);
         if (!f.Show()) return;
+        bool sideBySide = f.Bool("sideBySide");
         S.TranslationTargetLanguage = f.Str("target"); S.Save();
         List<int> pages;
         try { pages = f.Str("pages") switch { "Current page" => new List<int> { View!.View.CurrentPage }, "Range" => PageRange.Parse(f.Str("range"), d.PageCount), _ => Enumerable.Range(0, d.PageCount).ToList() }; }
@@ -663,6 +665,12 @@ public sealed class ToolRunner
             if (pdf) { await PdfConverter.OfficeToPdfAsync(docx, target, t.Token); try { File.Delete(docx); } catch { } }
             t.Status = "Done — machine translation: have important documents reviewed by a person.";
             await Done(t, target);
+            if (pdf && sideBySide)
+                await Application.Current.Dispatcher.InvokeAsync(async () =>
+                {
+                    var translated = await _main.OpenWithPasswordAsync(target);
+                    if (translated != null && !d.IsDisposed) CompareWindow.Show(W, d, translated, ownsA: false, diff: false);
+                });
         });
     }
 

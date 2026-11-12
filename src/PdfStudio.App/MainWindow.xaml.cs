@@ -96,17 +96,46 @@ public partial class MainWindow : Window
         TabStrip.ItemsSource = items;
     }
 
+    /// <summary>The document most recently shown (the i ♡ tools tab uses it as the default input).</summary>
+    public DocumentTab? LastDocument => _lastDocument != null && Tabs.Contains(_lastDocument) ? _lastDocument : Documents.LastOrDefault();
+    private DocumentTab? _lastDocument;
+
+    public DocumentView? ViewFor(DocumentTab tab) => _views.TryGetValue(tab, out var v) ? v as DocumentView : null;
+
+    /// <summary>Opens (or switches to) the i ♡ tools tab.</summary>
+    public void OpenToolsDashboard()
+    {
+        var tab = Tabs.OfType<ToolsTab>().FirstOrDefault();
+        if (tab == null)
+        {
+            tab = new ToolsTab();
+            var view = new ToolsDashboard(this);
+            _views[tab] = view;
+            Host.Children.Add(view);
+            Tabs.Insert(1, tab);
+        }
+        Select(tab);
+    }
+
     public void Select(TabViewModel tab)
     {
+        if (tab is DocumentTab dt) _lastDocument = dt;
         _selected = tab;
         foreach (var (t, v) in _views) v.Visibility = t == tab ? Visibility.Visible : Visibility.Collapsed;
-        if (_views.TryGetValue(tab, out var view)) { if (view is DocumentView dv) dv.Activated(); else if (view is HomeView hv) hv.Refresh(); }
+        if (_views.TryGetValue(tab, out var view)) { if (view is DocumentView dv) dv.Activated(); else if (view is HomeView hv) hv.Refresh(); else if (view is ToolsDashboard td) td.Refresh(); }
         Title = tab is DocumentTab d ? $"{d.Document.DisplayName} — PDF Studio" : "PDF Studio";
         RebuildTabStrip();
     }
 
     public async Task<bool> CloseTabAsync(TabViewModel tab)
     {
+        if (tab is ToolsTab)
+        {
+            if (_views.TryGetValue(tab, out var tv)) { Host.Children.Remove(tv); _views.Remove(tab); }
+            Tabs.Remove(tab);
+            Select(LastDocument as TabViewModel ?? _home);
+            return true;
+        }
         if (tab is not DocumentTab d) return false;
         if (d.Document.IsDirty && AppServices.Settings.ConfirmBeforeClosingUnsaved)
         {
@@ -194,6 +223,7 @@ public partial class MainWindow : Window
     {
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         if (ctrl && e.Key == Key.O) { _ = Tools.OpenAsync(); e.Handled = true; }
+        else if (ctrl && !shift && e.Key == Key.T) { OpenToolsDashboard(); e.Handled = true; }
         else if (ctrl && e.Key == Key.W && CurrentDocument != null) { _ = CloseTabAsync(CurrentDocument); e.Handled = true; }
         else if (ctrl && e.Key == Key.Tab && Tabs.Count > 1) { int i = Tabs.IndexOf(_selected!); Select(Tabs[((shift ? i - 1 : i + 1) + Tabs.Count) % Tabs.Count]); e.Handled = true; }
         else if (e.Key == Key.F11) { ToggleFullScreen(); e.Handled = true; }
