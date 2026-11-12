@@ -184,3 +184,29 @@ public class PageAndMarkupTests
         Assert.True(ViewportPlanner.QuantizeScale(1.32) >= 1.32 * 0.995); // never meaningfully below device resolution
     }
 }
+
+public class GeometryTests
+{
+    [Fact]
+    public void Managed_mapping_matches_pdfium_for_all_rotations()
+    {
+        using var doc = PdfDocument.Open(Fixtures.Path("reportlab.pdf"));
+        for (int rot = 0; rot < 4; rot++)
+        {
+            if (rot > 0) doc.RotatePages(new[] { 0 }, 1);
+            var g = doc.GetGeometry(0);
+            Assert.Equal(rot, g.Rotation);
+            Assert.Equal(doc.GetPage(0).Width, g.DisplayWidth, 1);
+            foreach (var (dx, dy) in new[] { (10f, 20f), (300f, 100f), (50f, 700f) })
+            {
+                if (dx > g.DisplayWidth || dy > g.DisplayHeight) continue;
+                var managed = g.ToPdf(dx, dy);
+                var pdfium = doc.DisplayToPage(0, dx, dy);
+                Assert.InRange(managed.x - pdfium.x, -0.5f, 0.5f);
+                Assert.InRange(managed.y - pdfium.y, -0.5f, 0.5f);
+                var back = g.ToDisplay(managed.x, managed.y);
+                Assert.InRange(back.dx - dx, -0.01f, 0.01f);
+            }
+        }
+    }
+}

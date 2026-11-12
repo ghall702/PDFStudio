@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PDF Studio for Windows: WPF shell. Windows 10 19041+ TFM gives access to Windows.Media.Ocr (built-in offline OCR). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <AssemblyName>PDFStudio</AssemblyName>
+    <RootNamespace>PdfStudio</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\PDFStudio.ico</ApplicationIcon>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <TieredPGO>true</TieredPGO>
+    <TieredCompilationQuickStartForLoops>true</TieredCompilationQuickStartForLoops>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Product>PDF Studio for Windows</Product>
+    <Description>PDF Studio for Windows</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PdfStudio.Core\PdfStudio.Core.csproj" />
+    <ProjectReference Include="..\..\external\FinderForWindows.Integration\FinderForWindows.Integration.csproj" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="158.0.8125" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\**\*.png" />
+    <None Update="Assets\PDFStudio.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Assets\pdf-document.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

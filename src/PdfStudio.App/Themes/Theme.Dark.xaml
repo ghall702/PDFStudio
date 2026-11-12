@@ -1,0 +1,91 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Dark theme tokens. Every colour in the UI comes from here (DynamicResource), so switching theme is instant. -->
+    <Color x:Key="WindowBgColor">#1C1C1E</Color>
+    <SolidColorBrush x:Key="WindowBg" Color="{StaticResource WindowBgColor}"/>
+    <Color x:Key="TitleBarBgColor">#18181A</Color>
+    <SolidColorBrush x:Key="TitleBarBg" Color="{StaticResource TitleBarBgColor}"/>
+    <Color x:Key="TitleBarFgColor">#E8E8EA</Color>
+    <SolidColorBrush x:Key="TitleBarFg" Color="{StaticResource TitleBarFgColor}"/>
+    <Color x:Key="TabActiveBgColor">#2C2C2E</Color>
+    <SolidColorBrush x:Key="TabActiveBg" Color="{StaticResource TabActiveBgColor}"/>
+    <Color x:Key="TabHoverBgColor">#252527</Color>
+    <SolidColorBrush x:Key="TabHoverBg" Color="{StaticResource TabHoverBgColor}"/>
+    <Color x:Key="ToolbarBgColor">#232325</Color>
+    <SolidColorBrush x:Key="ToolbarBg" Color="{StaticResource ToolbarBgColor}"/>
+    <Color x:Key="ToolbarFgColor">#E6E6E8</Color>
+    <SolidColorBrush x:Key="ToolbarFg" Color="{StaticResource ToolbarFgColor}"/>
+    <Color x:Key="ToolbarHoverColor">#323235</Color>
+    <SolidColorBrush x:Key="ToolbarHover" Color="{StaticResource ToolbarHoverColor}"/>
+    <Color x:Key="ToolbarPressedColor">#3C3C40</Color>
+    <SolidColorBrush x:Key="ToolbarPressed" Color="{StaticResource ToolbarPressedColor}"/>
+    <Color x:Key="ToolbarCheckedColor">#E6E6E8</Color>
+    <SolidColorBrush x:Key="ToolbarChecked" Color="{StaticResource ToolbarCheckedColor}"/>
+    <Color x:Key="ToolbarCheckedFgColor">#1D1D1F</Color>
+    <SolidColorBrush x:Key="ToolbarCheckedFg" Color="{StaticResource ToolbarCheckedFgColor}"/>
+    <Color x:Key="SubToolbarBgColor">#2A2A2C</Color>
+    <SolidColorBrush x:Key="SubToolbarBg" Color="{StaticResource SubToolbarBgColor}"/>
+    <Color x:Key="SubToolbarFgColor">#E8E8EA</Color>
+    <SolidColorBrush x:Key="SubToolbarFg" Color="{StaticResource SubToolbarFgColor}"/>
+    <Color x:Key="SubToolbarHoverColor">#3A3A3D</Color>
+    <SolidColorBrush x:Key="SubToolbarHover" Color="{StaticResource SubToolbarHoverColor}"/>
+    <Color x:Key="SidebarBgColor">#232325</Color>
+    <SolidColorBrush x:Key="SidebarBg" Color="{StaticResource SidebarBgColor}"/>
+    <Color x:Key="SidebarSelectedColor">#38383B</Color>
+    <SolidColorBrush x:Key="SidebarSelected" Color="{StaticResource SidebarSelectedColor}"/>
+    <Color x:Key="SidebarHoverColor">#2E2E31</Color>
+    <SolidColorBrush x:Key="SidebarHover" Color="{StaticResource SidebarHoverColor}"/>
+    <Color x:Key="ContentBgColor">#1C1C1E</Color>
+    <SolidColorBrush x:Key="ContentBg" Color="{StaticResource ContentBgColor}"/>
+    <Color x:Key="CardBgColor">#2A2A2C</Color>
+    <SolidColorBrush x:Key="CardBg" Color="{StaticResource CardBgColor}"/>
+    <Color x:Key="CardHoverColor">#333336</Color>
+    <SolidColorBrush x:Key="CardHover" Color="{StaticResource CardHoverColor}"/>
+    <Color x:Key="CardPressedColor">#3B3B3F</Color>
+    <SolidColorBrush x:Key="CardPressed" Color="{StaticResource CardPressedColor}"/>
+    <Color x:Key="ViewerBgColor">#141416</Color>
+    <SolidColorBrush x:Key="ViewerBg" Color="{StaticResource ViewerBgColor}"/>
+    <Color x:Key="PageShadowColor">#66000000</Color>
+    <SolidColorBrush x:Key="PageShadow" Color="{StaticResource PageShadowColor}"/>
+    <Color x:Key="AccentColor">#0A84FF</Color>
+    <SolidColorBrush x:Key="Accent" Color="{StaticResource AccentColor}"/>
+    <Color x:Key="AccentHoverColor">#3A9BFF</Color>
+    <SolidColorBrush x:Key="AccentHover" Color="{StaticResource AccentHoverColor}"/>
+    <Color x:Key="AccentPressedColor">#0071E3</Color>
+    <SolidColorBrush x:Key="AccentPressed" Color="{StaticResource AccentPressedColor}"/>
+    <Color x:Key="AccentFgColor">#FFFFFF</Color>
+    <SolidColorBrush x:Key="AccentFg" Color="{StaticResource AccentFgColor}"/>
+    <Color x:Key="AccentSoftColor">#330A84FF</Color>
+    <SolidColorBrush x:Key="AccentSoft" Color="{StaticResource AccentSoftColor}"/>
+    <Color x:Key="TextPrimaryColor">#F5F5F7</Color>
+    <SolidColorBrush x:Key="TextPrimary" Color="{StaticResource TextPrimaryColor}"/>
+    <Color x:Key="TextSecondaryColor">#A1A1A6</Color>
+    <SolidColorBrush x:Key="TextSecondary" Color="{StaticResource TextSecondaryColor}"/>
+    <Color x:Key="TextTertiaryColor">#76767C</Color>
+    <SolidColorBrush x:Key="TextTertiary" Color="{StaticResource TextTertiaryColor}"/>
+    <Color x:Key="SeparatorColor">#3A3A3D</Color>
+    <SolidColorBrush x:Key="Separator" Color="{StaticResource SeparatorColor}"/>
+    <Color x:Key="InputBgColor">#2C2C2E</Color>
+    <SolidColorBrush x:Key="InputBg" Color="{StaticResource InputBgColor}"/>
+    <Color x:Key="InputBorderColor">#48484C</Color>
+    <SolidColorBrush x:Key="InputBorder" Color="{StaticResource InputBorderColor}"/>
+    <Color x:Key="DangerColor">#FF5A5F</Color>
+    <SolidColorBrush x:Key="Danger" Color="{StaticResource DangerColor}"/>
+    <Color x:Key="SuccessColor">#32D74B</Color>
+    <SolidColorBrush x:Key="Success" Color="{StaticResource SuccessColor}"/>
+    <Color x:Key="WarningColor">#FFB340</Color>
+    <SolidColorBrush x:Key="Warning" Color="{StaticResource WarningColor}"/>
+    <Color x:Key="PanelBgColor">#202022</Color>
+    <SolidColorBrush x:Key="PanelBg" Color="{StaticResource PanelBgColor}"/>
+    <Color x:Key="DropZoneBgColor">#1E2A3A</Color>
+    <SolidColorBrush x:Key="DropZoneBg" Color="{StaticResource DropZoneBgColor}"/>
+    <Color x:Key="DropZoneBorderColor">#3E6FA8</Color>
+    <SolidColorBrush x:Key="DropZoneBorder" Color="{StaticResource DropZoneBorderColor}"/>
+    <Color x:Key="SelectionFillColor">#550A84FF</Color>
+    <SolidColorBrush x:Key="SelectionFill" Color="{StaticResource SelectionFillColor}"/>
+    <Color x:Key="SearchHitColor">#88FFD60A</Color>
+    <SolidColorBrush x:Key="SearchHit" Color="{StaticResource SearchHitColor}"/>
+    <Color x:Key="ScrollThumbColor">#80FFFFFF</Color>
+    <SolidColorBrush x:Key="ScrollThumb" Color="{StaticResource ScrollThumbColor}"/>
+    <Color x:Key="OverlayColor">#99000000</Color>
+    <SolidColorBrush x:Key="Overlay" Color="{StaticResource OverlayColor}"/>
+</ResourceDictionary>
