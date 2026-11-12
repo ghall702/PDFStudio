@@ -263,6 +263,26 @@ public sealed class PdfView : FrameworkElement
     private static readonly Pen Edge = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(28, 0, 0, 0)), 1));
     private static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
+    /// <summary>For benchmarks: how many visible pages show their exact bitmap, a stand-in, or nothing (white paper).</summary>
+    public (int visible, int exact, int standIn, int blank) VisibleQuality()
+    {
+        if (_layout == null || _doc == null || Hub == null) return default;
+        int vis = 0, exact = 0, stand = 0, blank = 0;
+        foreach (var i in _layout.PagesIn(Viewport))
+        {
+            if (i >= _pages.Count) continue;
+            vis++;
+            var p = _pages[i];
+            var plan = PlanFor(i);
+            if (plan != null && plan.Tiles.All(t => Hub.Pages.Contains(t.Key))) { exact++; continue; }
+            if (plan?.Backing is { } bk && Hub.Pages.Contains(bk)
+                || Hub.Pages.TryGetAny(_doc.Id, p.Key, k => 0, out _, out _)
+                || Hub.Thumbnails.TryGetAny(_doc.Id, p.Key, k => 0, out _, out _)) stand++;
+            else blank++;
+        }
+        return (vis, exact, stand, blank);
+    }
+
     private void DrawPage(int index, DrawingVisual v)
     {
         if (_layout == null || _doc == null || index >= _pages.Count) return;

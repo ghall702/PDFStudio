@@ -259,6 +259,7 @@ public partial class MainWindow : Window
     {
         if (_closingConfirmed) return;
         e.Cancel = true;
+        AppServices.Settings.OpenTabs = Documents.Select(d => d.Document.FilePath).OfType<string>().Distinct().ToList();
         foreach (var d in Documents.ToList())
             if (!await CloseTabAsync(d)) return;
         var s = AppServices.Settings;

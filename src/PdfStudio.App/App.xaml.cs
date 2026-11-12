@@ -1,2 +1,289 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using PdfStudio.Core.Documents;
+using PdfStudio.Core.Rendering;
+using PdfStudio.Dialogs;
+using PdfStudio.Services;
+
 namespace PdfStudio;
-public partial class App : System.Windows.Application { }
+
+public partial class App : Application
+{
+    private static readonly Stopwatch Uptime = Stopwatch.StartNew();
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        var args = e.Args;
+        int bench = Array.FindIndex(args, a => a.Equals("--benchmark", StringComparison.OrdinalIgnoreCase));
+        var files = args.Where(a => !a.StartsWith("--")).Where((a, i) => bench < 0 || Array.IndexOf(args, a) != bench + 1).ToArray();
+
+        DispatcherUnhandledException += OnUiException;
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) => { CrashLog.Write(ev.ExceptionObject as Exception, "domain"); SnapshotAll(); };
+        TaskScheduler.UnobservedTaskException += (_, ev) => { CrashLog.Write(ev.Exception, "task"); ev.SetObserved(); };
+
+        if (bench < 0)
+        {
+            if (!SingleInstance.TryBecomePrimary())
+            {
+                if (SingleInstance.Forward(files)) { Shutdown(); return; }
+            }
+            else SingleInstance.Listen(a => Dispatcher.BeginInvoke(() => PdfStudio.MainWindow.Instance?.ActivateFromOtherInstance(a)));
+        }
+
+        AppServices.Initialize();
+        ThemeService.Apply(AppServices.Settings.Theme);
+        MemoryBudget.StartMonitoring();
+        // Follow Windows' light/dark switch live when the theme is "System".
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, ev) =>
+        {
+            if (ev.Category == Microsoft.Win32.UserPreferenceCategory.General && AppServices.Settings.Theme == Core.Services.ThemeMode.System)
+                Dispatcher.BeginInvoke(() => ThemeService.Apply(Core.Services.ThemeMode.System));
+        };
+
+        var w = new MainWindow();
+        MainWindow = w;
+        if (bench >= 0)
+        {
+            var target = bench + 1 < args.Length ? args[bench + 1] : null;
+            string Opt(string name, string def) { int i = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase)); return i >= 0 && i + 1 < args.Length ? args[i + 1] : def; }
+            var bm = new BenchmarkRun(w, target, Opt("--out", "benchmark-results.json"), double.Parse(Opt("--seconds", "20"), System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(Opt("--speed", "3000"), System.Globalization.CultureInfo.InvariantCulture), Uptime);
+            w.ContentRendered += async (_, _) => await bm.RunAsync();
+            w.Show();
+            return;
+        }
+        w.Show();
+        w.ContentRendered += async (_, _) => await AfterFirstPaintAsync(w, files);
+    }
+
+    private static async Task AfterFirstPaintAsync(MainWindow w, string[] files)
+    {
+        await Task.Yield();
+        var s = AppServices.Settings;
+        // 1. Crash recovery: snapshots left by a process that didn't exit cleanly.
+        if (s.CrashRecovery)
+        {
+            var orphans = await Task.Run(RecoveryService.Orphans);
+            if (orphans.Count > 0)
+            {
+                var names = string.Join("\n", orphans.Select(o => "• " + o.name));
+                if (Ui.Confirm("Recover unsaved changes?", $"PDF Studio closed unexpectedly. These documents had unsaved changes:\n\n{names}\n\nRecovered copies open as new documents — save them where you like.", "Recover", "Discard"))
+                {
+                    foreach (var (pdf, original, name) in orphans)
+                        try
+                        {
+                            var doc = PdfDocument.OpenBytes(await File.ReadAllBytesAsync(pdf), null, name + " (recovered)");
+                            doc.MarkDirty();
+                            w.AddDocument(doc);
+                        }
+                        catch (Exception ex) { Ui.Error("Recovery", ex); }
+                }
+                foreach (var (pdf, _, _) in orphans) { try { File.Delete(pdf); File.Delete(pdf + ".json"); } catch { } }
+            }
+        }
+        // 2. Files from the command line (Explorer “Open with”, default app), else the previous session's tabs.
+        if (files.Length > 0) await w.OpenFilesAsync(files);
+        else if (s.RestoreOpenTabs && s.OpenTabs.Count > 0)
+        {
+            var existing = s.OpenTabs.Where(File.Exists).ToList();
+            if (existing.Count > 0) await w.OpenFilesAsync(existing);
+        }
+    }
+
+    private void OnUiException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        CrashLog.Write(e.Exception, "ui");
+        SnapshotAll();
+        // Keep running unless the failure is in the process itself; the user's documents are snapshotted above.
+        if (e.Exception is OutOfMemoryException or StackOverflowException or AccessViolationException) return;
+        e.Handled = true;
+        try { Ui.Message("Something went wrong", "PDF Studio hit an unexpected problem and recovered. If you were editing, your changes are safe — a recovery copy was saved.\n\n" + e.Exception.Message, "OK"); } catch { }
+    }
+
+    private static void SnapshotAll()
+    {
+        try
+        {
+            if (PdfStudio.MainWindow.Instance is not { } w) return;
+            foreach (var d in w.Documents.ToList()) try { RecoveryService.Snapshot(d.Document); } catch { }
+        }
+        catch { }
+    }
+}
+
+/// <summary>Local crash log: exception type, message and stack only — never document text, settings or keys.</summary>
+public static class CrashLog
+{
+    public static void Write(Exception? ex, string source)
+    {
+        if (ex == null) return;
+        try
+        {
+            var dir = System.IO.Path.Combine(Core.Services.AppSettings.LocalDataFolder, "Logs");
+            Directory.CreateDirectory(dir);
+            var sb = new StringBuilder();
+            sb.AppendLine($"{DateTime.Now:O} [{source}] PDF Studio {typeof(App).Assembly.GetName().Version} on {Environment.OSVersion}");
+            for (var e = ex; e != null; e = e.InnerException)
+                sb.AppendLine($"{e.GetType().FullName}: {Redact(e.Message)}").AppendLine(e.StackTrace);
+            File.AppendAllText(System.IO.Path.Combine(dir, $"crash-{DateTime.Now:yyyyMMdd}.log"), sb.ToString());
+            foreach (var old in new DirectoryInfo(dir).GetFiles("crash-*.log").OrderByDescending(f => f.LastWriteTime).Skip(10)) old.Delete();
+        }
+        catch { }
+    }
+
+    /// <summary>Defensive: removes anything shaped like an API key from messages.</summary>
+    public static string Redact(string s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", @"sk-[A-Za-z0-9_\-]{8,}", "sk-…redacted");
+}
+
+/// <summary>
+/// <c>PDFStudio.exe --benchmark file.pdf [--out results.json] [--seconds 20] [--speed 3000]</c>: measures startup, idle
+/// memory, time to first sharp page, scrolling frame times and page readiness, UI responsiveness, and peak memory, then exits.
+/// Runs in the real app with the real WPF compositor, so its numbers are what a user sees on that machine.
+/// </summary>
+public sealed class BenchmarkRun
+{
+    private readonly MainWindow _w;
+    private readonly string? _pdf;
+    private readonly string _out;
+    private readonly double _seconds, _speed;
+    private readonly Stopwatch _uptime;
+    private readonly Dictionary<string, object?> _r = new();
+
+    public BenchmarkRun(MainWindow w, string? pdf, string output, double seconds, double speed, Stopwatch uptime)
+    { _w = w; _pdf = pdf; _out = output; _seconds = seconds; _speed = speed; _uptime = uptime; }
+
+    private static Process Me => Process.GetCurrentProcess();
+    private static double Mb(long b) => Math.Round(b / 1048576.0, 1);
+
+    private void Memory(string label)
+    {
+        var p = Me; p.Refresh();
+        _r[label + "_working_set_mb"] = Mb(p.WorkingSet64);
+        _r[label + "_private_mb"] = Mb(p.PrivateMemorySize64);
+        _r[label + "_managed_mb"] = Mb(GC.GetTotalMemory(false));
+    }
+
+    public async Task RunAsync()
+    {
+        try
+        {
+            var start = Me.StartTime;
+            _r["machine"] = $"{Environment.OSVersion}, {Environment.ProcessorCount} logical CPUs, {Mb(MemoryBudget.TotalPhysicalBytes)} MB RAM";
+            _r["render_tier"] = RenderCapability.Tier >> 16;
+            _r["startup_to_first_paint_ms"] = Math.Round((DateTime.Now - start).TotalMilliseconds);
+            _r["startup_in_process_ms"] = _uptime.ElapsedMilliseconds;
+            await Task.Delay(3000);
+            Memory("idle_home");
+            if (_pdf != null && File.Exists(_pdf))
+            {
+                var sw = Stopwatch.StartNew();
+                await _w.OpenFilesAsync(new[] { _pdf });
+                _r["open_ms"] = sw.ElapsedMilliseconds;
+                var view = _w.CurrentView?.View;
+                if (view != null)
+                {
+                    while (sw.ElapsedMilliseconds < 15000)
+                    {
+                        var q = view.VisibleQuality();
+                        if (q.visible > 0 && q.exact == q.visible) break;
+                        await Task.Delay(5);
+                    }
+                    _r["open_to_sharp_first_page_ms"] = sw.ElapsedMilliseconds;
+                    _r["pages"] = view.Document?.PageCount;
+                    await Task.Delay(3000);
+                    Memory("idle_document");
+                    await ScrollAsync(view, "scroll", _seconds, _speed);
+                    Memory("after_scroll");
+                    // Jump test: random far jumps, time until sharp.
+                    var rnd = new Random(7);
+                    var jumps = new List<double>();
+                    for (int k = 0; k < 10 && view.Document != null; k++)
+                    {
+                        view.ScrollToPage(rnd.Next(view.Document.PageCount));
+                        var js = Stopwatch.StartNew();
+                        while (js.ElapsedMilliseconds < 5000) { var q = view.VisibleQuality(); if (q.visible > 0 && q.exact == q.visible) break; await Task.Delay(2); }
+                        jumps.Add(js.Elapsed.TotalMilliseconds);
+                    }
+                    jumps.Sort();
+                    _r["jump_to_sharp_median_ms"] = Math.Round(jumps[jumps.Count / 2]);
+                    _r["jump_to_sharp_max_ms"] = Math.Round(jumps[^1]);
+                    await Task.Delay(4000);
+                    Memory("idle_after_use");
+                }
+            }
+            var me = Me; me.Refresh();
+            _r["peak_working_set_mb"] = Mb(me.PeakWorkingSet64);
+            var st = AppServices.Hub.Scheduler.Stats;
+            foreach (var pr in Enum.GetValues<RenderPriority>())
+            {
+                var (n, med, p95, max) = st.Summary(pr);
+                if (n > 0) _r[$"render_{pr}_ms"] = new { count = n, median = Math.Round(med, 1), p95 = Math.Round(p95, 1), max = Math.Round(max, 1) };
+            }
+            _r["renders_cancelled"] = st.Cancelled;
+        }
+        catch (Exception ex) { _r["error"] = ex.ToString(); }
+        File.WriteAllText(_out, JsonSerializer.Serialize(_r, new JsonSerializerOptions { WriteIndented = true }));
+        Environment.Exit(_r.ContainsKey("error") ? 1 : 0);
+    }
+
+    private async Task ScrollAsync(Controls.PdfView view, string label, double seconds, double speed)
+    {
+        var frames = new List<double>(4096);
+        int samples = 0, exactAll = 0, blankFrames = 0, standInFrames = 0;
+        var latencies = new List<double>();
+        var done = new TaskCompletionSource();
+        TimeSpan last = TimeSpan.Zero;
+        double dir = 1, elapsed = 0;
+        void OnFrame(object? s, EventArgs e)
+        {
+            var t = ((RenderingEventArgs)e).RenderingTime;
+            if (t == last) return;
+            double dt = last == TimeSpan.Zero ? 16.7 : (t - last).TotalMilliseconds;
+            last = t;
+            if (frames.Count > 0 || dt < 100) frames.Add(dt);
+            elapsed += dt / 1000;
+            var before = view.OffsetY;
+            view.ScrollBy(0, dir * speed * Math.Min(dt, 50) / 1000, false);
+            if (Math.Abs(view.OffsetY - before) < 0.5) dir = -dir; // bounce at the ends
+            var q = view.VisibleQuality();
+            samples++;
+            if (q.exact == q.visible) exactAll++; else if (q.blank > 0) blankFrames++; else standInFrames++;
+            if (elapsed >= seconds) { CompositionTarget.Rendering -= OnFrame; done.TrySetResult(); }
+        }
+        // UI responsiveness probe: how long an input-priority message waits while scrolling and rendering.
+        var probe = Task.Run(async () =>
+        {
+            while (!done.Task.IsCompleted)
+            {
+                var sw = Stopwatch.StartNew();
+                await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Input);
+                lock (latencies) latencies.Add(sw.Elapsed.TotalMilliseconds);
+                await Task.Delay(50);
+            }
+        });
+        CompositionTarget.Rendering += OnFrame;
+        await done.Task;
+        await probe;
+        var f = frames.OrderBy(x => x).ToArray();
+        var l = latencies.OrderBy(x => x).ToArray();
+        _r[label] = new Dictionary<string, object>
+        {
+            ["seconds"] = seconds, ["speed_dip_per_s"] = speed, ["frames"] = f.Length,
+            ["avg_fps"] = Math.Round(1000 / f.Average(), 1),
+            ["frame_ms_median"] = Math.Round(f[f.Length / 2], 2), ["frame_ms_p95"] = Math.Round(f[(int)(f.Length * 0.95)], 2),
+            ["frame_ms_p99"] = Math.Round(f[(int)(f.Length * 0.99)], 2), ["frame_ms_max"] = Math.Round(f[^1], 2),
+            ["frames_over_33ms"] = f.Count(x => x > 33.4),
+            ["pct_frames_all_pages_sharp"] = Math.Round(100.0 * exactAll / Math.Max(1, samples), 2),
+            ["pct_frames_with_stand_in"] = Math.Round(100.0 * standInFrames / Math.Max(1, samples), 2),
+            ["pct_frames_with_blank_page"] = Math.Round(100.0 * blankFrames / Math.Max(1, samples), 2),
+            ["input_latency_ms_median"] = l.Length > 0 ? Math.Round(l[l.Length / 2], 2) : 0,
+            ["input_latency_ms_p99"] = l.Length > 0 ? Math.Round(l[(int)(l.Length * 0.99)], 2) : 0,
+            ["input_latency_ms_max"] = l.Length > 0 ? Math.Round(l[^1], 2) : 0,
+        };
+    }
+}

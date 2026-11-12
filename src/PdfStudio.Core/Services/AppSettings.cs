@@ -111,6 +111,7 @@ public sealed class AppSettings
     public double? SettingsWidth { get; set; }
     public double? SettingsHeight { get; set; }
     public List<string> OpenTabs { get; set; } = new();
+    public bool RestoreOpenTabs { get; set; } = true;
     public Dictionary<string, string> Shortcuts { get; set; } = new();
     public List<string> FavoriteTools { get; set; } = new() { "edit", "annotate", "pages", "ocr", "sign", "copilot" };
 
