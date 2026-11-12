@@ -39,6 +39,21 @@ MVVM) and Google's PDFium engine. No Electron, no web view.
   - Scan to PDF, OCR, AI summaries and translation
   - **Reusable workflows** that chain these tools together.
 
+## Screenshots
+
+Captured automatically from the released app on Windows by the [Release workflow](.github/workflows/release.yml).
+
+| | |
+|---|---|
+| ![Document view](docs/screenshots/02-document.png) | ![i ♡ tools](docs/screenshots/05-i-love-tools.png) |
+| Document view with page thumbnails | i ♡ tools dashboard |
+| ![Page grid](docs/screenshots/03-page-grid.png) | ![Compress tool](docs/screenshots/06-tool-compress.png) |
+| Page grid | Compress, with size estimates |
+| ![Workflow builder](docs/screenshots/08-workflow-builder.png) | ![Dark theme](docs/screenshots/11-document-dark.png) |
+| Workflow builder | Dark theme |
+
+More in [docs/screenshots](docs/screenshots).
+
 ## Install
 
 1. Go to **[Releases](https://github.com/ghall702/PDFStudio/releases/latest)**.
