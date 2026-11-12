@@ -278,7 +278,9 @@ public class SuiteTests
         using (var d = PdfDocument.Open(a))
         {
             var block = TextEditor.GetBlocks(d, 0).First(b => b.Text.Length > 30);
-            TextEditor.ReplaceText(d, 0, block, block.Text.Replace(block.Text.Split(' ')[1], "CHANGED"));
+            var res = TextEditor.ReplaceText(d, 0, block, block.Text.Replace(block.Text.Split(' ')[1], "CHANGED"));
+            var after = d.GetPageText(0);
+            _out.WriteLine($"replace: {res.Font.Description} | {res.Warning} | after: {after[..Math.Min(300, after.Length)]}");
             d.Save(bPath, new SaveOptions { BecomeDocumentPath = false });
         }
         using var da = PdfDocument.Open(a);

@@ -31,7 +31,7 @@ jobs:
         continue-on-error: true
 
       - name: Unit and proof tests
-        run: dotnet test tests/PdfStudio.Core.Tests -c Release --logger "trx;LogFileName=tests.trx" --results-directory artifacts/tests
+        run: dotnet test tests/PdfStudio.Core.Tests -c Release --logger "trx;LogFileName=tests.trx" --logger "console;verbosity=normal" --results-directory artifacts/tests
 
       - name: Publish app (win-x64, self-contained, ReadyToRun)
         run: >

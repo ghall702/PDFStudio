@@ -586,7 +586,7 @@ public static class SuiteJobs
                 o.Number("scale", "Image width (% of page)", 50, 5, 100);
                 o.Number("opacity", "Opacity (%)", 15, 2, 100);
                 o.Number("rotation", "Rotation (°)", 45, -180, 180, 5);
-                o.Choice("position", "Position", PositionNames.Reverse(), "Centre");
+                o.Choice("position", "Position", Enumerable.Reverse(PositionNames), "Centre");
                 o.Check("behind", "Place behind the page content", false);
                 o.Text("pages", "Pages", "all");
             },

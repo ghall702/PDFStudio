@@ -205,6 +205,8 @@ public static partial class FontResolver
     }
 
     /// <summary>Installed families with large Unicode coverage, used when the matching font lacks a character.</summary>
+    public static bool IsAscii(string s) => s.All(c => c is >= ' ' and <= '~' || c is '\n' or '\r' or '\t');
+
     public static readonly string[] WideCoverageFamilies =
         { "Segoe UI", "Segoe UI Symbol", "Arial Unicode MS", "DejaVu Sans", "Noto Sans", "FreeSans", "Segoe UI Emoji", "Noto Sans Symbols2", "FreeSerif" };
 

@@ -1,0 +1,98 @@
+name: Release
+
+# Publishes a GitHub Release with the Windows installers and fresh screenshots.
+# Runs when release/version.txt changes (bump it to release), or manually.
+on:
+  push:
+    branches: [ main, "claude/**" ]
+    paths: [ "release/version.txt" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Read version
+        id: v
+        shell: pwsh
+        run: |
+          $v = (Get-Content release/version.txt -Raw).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Install Tesseract (OCR tests)
+        run: choco install tesseract -y --no-progress
+        continue-on-error: true
+
+      - name: Tests
+        run: dotnet test tests/PdfStudio.Core.Tests -c Release
+
+      - name: Publish (x64 and ARM64, self-contained)
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64','win-arm64') {
+            dotnet publish src/PdfStudio.App -c Release -r $rid --self-contained true -p:PublishReadyToRun=true -p:Version=${{ steps.v.outputs.version }} -o publish/$rid
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Build installers (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /DAppVersion=${{ steps.v.outputs.version }} /DSourceDir=..\publish\win-x64 /DArch=x64 installer\PDFStudio.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $iscc /DAppVersion=${{ steps.v.outputs.version }} /DSourceDir=..\publish\win-arm64 /DArch=arm64 installer\PDFStudio.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem artifacts
+
+      - name: Screenshots (real app, light and dark)
+        id: shots
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force docs/screenshots | Out-Null
+          $p = Start-Process publish/win-x64/PDFStudio.exe -ArgumentList '--screenshots', "$PWD/docs/screenshots", "$PWD/tests/assets/word_export.pdf", "$PWD/tests/assets/reportlab.pdf" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "Screenshot run timed out" }
+          if (Test-Path docs/screenshots/error.txt) { Get-Content docs/screenshots/error.txt; throw "Screenshot run failed" }
+          Get-ChildItem docs/screenshots
+          if ((Get-ChildItem docs/screenshots/*.png).Count -lt 5) { throw "Too few screenshots" }
+
+      - name: Commit screenshots
+        if: steps.shots.outcome == 'success'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/*.png
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Update screenshots for ${{ steps.v.outputs.version }}"
+            git push origin HEAD:${{ github.ref_name }}
+          }
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: PDF Studio for Windows ${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: release/notes.md
+          files: |
+            artifacts/PDFStudio-Setup-*.exe
+            docs/screenshots/*.png

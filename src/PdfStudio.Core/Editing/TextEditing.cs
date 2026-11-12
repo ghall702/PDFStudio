@@ -439,7 +439,7 @@ public static unsafe class TextEditor
             // Primary: first candidate covering most characters (prefer the exact family on ties).
             var pick = candidates.Select((f, i) => (face: f, i, missing: FontResolver.MissingGlyphs(f, visible)))
                                  .Where(x => x.missing != null).OrderBy(x => x.missing!.Count == visible.Count ? 1 : 0).ThenBy(x => x.i).FirstOrDefault();
-            if (pick.face != null && doc.GetOrLoadSystemFont(pick.face) is var f && f != IntPtr.Zero)
+            if (pick.face != null && doc.GetOrLoadSystemFont(pick.face, simple: false) is var f && f != IntPtr.Zero)
             {
                 var missing = pick.missing!;
                 set.Primary = f;
@@ -549,7 +549,7 @@ public static unsafe class TextEditor
         doc.EditPage(pageIndex, "Add Text", page =>
         {
             var face = FontResolver.Find(family, bold, italic);
-            IntPtr font = face != null ? doc.GetOrLoadSystemFont(face) : IntPtr.Zero;
+            IntPtr font = face != null ? doc.GetOrLoadSystemFont(face, simple: FontResolver.IsAscii(text)) : IntPtr.Zero;
             if (font == IntPtr.Zero)
             {
                 bool serif = FontResolver.LooksSerif(family), mono = FontResolver.LooksMono(family);

@@ -82,6 +82,17 @@ benchmark: it opens a WPF window, measures, writes JSON and exits.
 
 Installers and benchmark results are uploaded as build artifacts.
 
+## Releasing
+
+Change `release/version.txt` and push. The **Release** workflow (`.github/workflows/release.yml`) runs on
+`windows-latest`:
+
+1. Runs the tests.
+2. Publishes x64 and ARM64 builds and compiles both installers.
+3. Runs `PDFStudio.exe --screenshots` to capture the main screens, and commits them to `docs/screenshots`.
+4. Creates the GitHub Release `v<version>`, with the installers and screenshots attached and `release/notes.md` as its
+   description.
+
 ## The installer
 
 - Installs per user by default, with no admin prompt. An all-users option is offered.

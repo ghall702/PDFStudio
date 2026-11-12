@@ -22,6 +22,8 @@ public partial class App : Application
         int bench = Array.FindIndex(args, a => a.Equals("--benchmark", StringComparison.OrdinalIgnoreCase));
         int selftest = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
         if (selftest >= 0) bench = selftest; // same single-instance bypass
+        int shots = Array.FindIndex(args, a => a.Equals("--screenshots", StringComparison.OrdinalIgnoreCase));
+        if (shots >= 0) bench = shots;
         var files = args.Where(a => !a.StartsWith("--")).Where((a, i) => bench < 0 || Array.IndexOf(args, a) != bench + 1).ToArray();
 
         DispatcherUnhandledException += OnUiException;
@@ -49,6 +51,14 @@ public partial class App : Application
 
         var w = new MainWindow();
         MainWindow = w;
+        if (shots >= 0)
+        {
+            var outDir = shots + 1 < args.Length ? args[shots + 1] : "screenshots";
+            var inputs = args.Skip(shots + 2).Where(a => !a.StartsWith("--")).ToList();
+            w.ContentRendered += async (_, _) => await Screenshots.RunAsync(w, outDir, inputs);
+            w.Show();
+            return;
+        }
         if (selftest >= 0)
         {
             var outPath = selftest + 1 < args.Length ? args[selftest + 1] : "selftest-results.json";
@@ -382,5 +392,94 @@ public static class SelfTest
         catch (Exception ex) { Check("self-test crashed", false, ex.ToString()); }
         File.WriteAllText(output, JsonSerializer.Serialize(new { passed = allOk, results }, new JsonSerializerOptions { WriteIndented = true }));
         Environment.Exit(allOk ? 0 : 1);
+    }
+}
+
+/// <summary>
+/// <c>PDFStudio.exe --screenshots outDir sample1.pdf [sample2.pdf…]</c>: captures the main screens (light and dark) as
+/// PNG files for the README and release page, then exits. Used by the release workflow on Windows.
+/// </summary>
+public static class Screenshots
+{
+    public static async Task RunAsync(MainWindow w, string outDir, IReadOnlyList<string> inputs)
+    {
+        int code = 0;
+        try
+        {
+            Directory.CreateDirectory(outDir);
+            async Task Idle(int ms = 400) { await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); await Task.Delay(ms); }
+            void Save(Window win, string name)
+            {
+                win.UpdateLayout();
+                var root = (FrameworkElement)win.Content;
+                int pw = (int)Math.Ceiling(root.ActualWidth), ph = (int)Math.Ceiling(root.ActualHeight);
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
+                // Paint the window background first (content may be transparent at the edges).
+                var dv = new DrawingVisual();
+                using (var dc = dv.RenderOpen()) dc.DrawRectangle(win.Background ?? Brushes.White, null, new Rect(0, 0, pw, ph));
+                rtb.Render(dv);
+                rtb.Render(root);
+                File.WriteAllBytes(System.IO.Path.Combine(outDir, name + ".png"), WpfBitmaps.ToPng(rtb));
+            }
+            ThemeService.Apply(Core.Services.ThemeMode.Light);
+            w.WindowState = WindowState.Normal;
+            w.Left = 0; w.Top = 0; w.Width = 1440; w.Height = 900;
+            await Idle(800);
+            Save(w, "01-home");
+
+            // Sample document: the inputs merged into one well-named PDF.
+            string? sample = null;
+            if (inputs.Count > 0)
+            {
+                sample = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Mud Kitchen Guide.pdf");
+                Core.Tools.PageTools.Merge(inputs, sample);
+                await w.OpenFilesAsync(new[] { sample });
+                var view = w.CurrentView?.View;
+                for (int i = 0; i < 100 && view != null; i++) { var q = view.VisibleQuality(); if (q.visible > 0 && q.exact == q.visible) break; await Task.Delay(100); }
+                await Idle(600);
+                Save(w, "02-document");
+                w.CurrentView?.SetMode(ViewModels.DocumentMode.Pages);
+                await Idle(1500);
+                Save(w, "03-page-grid");
+                w.CurrentView?.SetMode(ViewModels.DocumentMode.Edit);
+                await Idle(800);
+                Save(w, "04-edit-mode");
+                w.CurrentView?.SetMode(ViewModels.DocumentMode.Read);
+            }
+            w.OpenToolsDashboard();
+            await Idle(1200);
+            Save(w, "05-i-love-tools");
+
+            if (sample != null)
+            {
+                var host = Dialogs.ToolHost.Create(new ToolLaunch(w, new[] { sample }, w.LastDocument), "compress");
+                host.Left = 60; host.Top = 40; host.Width = 1040; host.Height = 760;
+                host.Show();
+                await Idle(4000); // thumbnails + estimate
+                Save(host, "06-tool-compress");
+                host.Close();
+                var wm = Dialogs.ToolHost.Create(new ToolLaunch(w, new[] { sample }, w.LastDocument), "watermark");
+                wm.Width = 1040; wm.Height = 760; wm.Show();
+                await Idle(3000);
+                Save(wm, "07-tool-watermark");
+                wm.Close();
+            }
+            Dialogs.WorkflowWindow.Open(w, Core.Workflows.WorkflowTemplates.BuiltIn[0], Array.Empty<string>());
+            await Idle(1000);
+            var wfw = Application.Current.Windows.OfType<Dialogs.WorkflowWindow>().FirstOrDefault();
+            if (wfw != null) { wfw.Width = 1180; wfw.Height = 800; await Idle(600); Save(wfw, "08-workflow-builder"); wfw.Close(); }
+
+            var settings = new SettingsWindow("ai") { Owner = w, Width = 1000, Height = 720 };
+            settings.Show(); await Idle(800);
+            Save(settings, "09-settings");
+            settings.Close();
+
+            ThemeService.Apply(Core.Services.ThemeMode.Dark);
+            await Idle(800);
+            Save(w, "10-i-love-tools-dark");
+            if (w.LastDocument is { } doc) { w.Select(doc); await Idle(1200); Save(w, "11-document-dark"); }
+        }
+        catch (Exception ex) { File.WriteAllText(System.IO.Path.Combine(outDir, "error.txt"), ex.ToString()); code = 1; }
+        Environment.Exit(code);
     }
 }

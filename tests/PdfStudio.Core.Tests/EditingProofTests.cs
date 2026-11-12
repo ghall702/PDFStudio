@@ -162,6 +162,7 @@ public class FontRoundTripDiagnostics
             if (face == null || !face.Family.StartsWith(family.Split(' ')[0], StringComparison.OrdinalIgnoreCase)) { _out.WriteLine($"{family}: not installed"); continue; }
             using var doc = PdfStudio.Core.Tools.PageTools.CreateBlank(1, 595, 842);
             TextEditor.AddText(doc, 0, 72, 700, "Signed off Zébra ½", face.Family, 14);
+            TextEditor.AddText(doc, 0, 72, 660, "Ωμέγα Привет ✓", face.Family, 14);
             var path = Fixtures.Temp($"font-rt-{face.Family.Replace(' ', '_')}.pdf");
             doc.Save(path);
             using var re = PdfDocument.Open(path);
@@ -175,7 +176,9 @@ public class FontRoundTripDiagnostics
                 int entries = System.Text.RegularExpressions.Regex.Matches(cmap, "<[0-9A-Fa-f]+>\\s*<[0-9A-Fa-f]+>").Count;
                 return $"{f.Elements.GetName("/BaseFont")} ToUnicode={(tu != null ? $"{entries} entries" : "none")} Encoding={f.Elements.GetName("/Encoding")}";
             }));
-            _out.WriteLine($"{family} ({face.FilePath}): extracted “{text}” {(text.Contains("Signed off Zébra ½") ? "OK" : "MISMATCH")} | {detail}");
+            var line = $"{family} ({face.FilePath}): extracted “{text.Replace("\n", " / ")}” WinAnsi {(text.Contains("Signed off Zébra ½") ? "OK" : "MISMATCH")}, Unicode {(text.Contains("Ωμέγα") ? "OK" : "MISMATCH")} | {detail}";
+            _out.WriteLine(line);
+            Console.WriteLine("FONT-DIAG " + line);
         }
     }
 }

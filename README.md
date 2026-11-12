@@ -39,6 +39,21 @@ MVVM) and Google's PDFium engine. No Electron, no web view.
   - Scan to PDF, OCR, AI summaries and translation
   - **Reusable workflows** that chain these tools together.
 
+## Install
+
+1. Go to **[Releases](https://github.com/ghall702/PDFStudio/releases/latest)**.
+2. Download the installer for your PC:
+   - `PDFStudio-Setup-<version>-x64.exe` for most PCs
+   - `PDFStudio-Setup-<version>-arm64.exe` for Windows on ARM
+3. Run it. It installs per user, with no admin prompt, and you don't need to install .NET.
+
+The installer isn't code-signed yet, so SmartScreen may warn: choose **More info ▸ Run anyway**. To make PDF Studio
+your default PDF app, tick the option at the end of setup and confirm in Windows Settings.
+
+The installer is built from [`installer/PDFStudio.iss`](installer/PDFStudio.iss) by the
+[Release workflow](.github/workflows/release.yml). To publish a new version, change
+[`release/version.txt`](release/version.txt).
+
 ## Documentation
 
 | | |
