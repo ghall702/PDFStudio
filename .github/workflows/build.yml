@@ -45,6 +45,21 @@ jobs:
           -p:PublishReadyToRun=true -p:Version=1.0.${{ github.run_number }}
           -o publish/win-arm64
 
+      - name: Launch check (the app must open a window; blocks the release)
+        shell: pwsh
+        run: |
+          Remove-Item "$env:LOCALAPPDATA\PDF Studio\Logs" -Recurse -ErrorAction SilentlyContinue
+          $p = Start-Process publish/win-x64/PDFStudio.exe -ArgumentList "$PWD/tests/assets/reportlab.pdf" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { break }; $ok = $p.MainWindowHandle -ne 0 }
+          Start-Sleep 3
+          $logs = Get-ChildItem "$env:LOCALAPPDATA\PDF Studio\Logs\*.log" -ErrorAction SilentlyContinue
+          if ($logs) { $logs | Get-Content }
+          "Window: $ok  Title: '$($p.MainWindowTitle)'  Exited: $($p.HasExited)"
+          if (-not $p.HasExited) { $p.Kill() }
+          if (-not $ok) { throw "PDF Studio did not open a window" }
+          if ($logs) { throw "PDF Studio logged an error while starting" }
+
       - name: Build installers (Inno Setup)
         shell: pwsh
         run: |

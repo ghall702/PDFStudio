@@ -49,7 +49,18 @@ public partial class App : Application
                 Dispatcher.BeginInvoke(() => ThemeService.Apply(Core.Services.ThemeMode.System));
         };
 
-        var w = new MainWindow();
+        MainWindow w;
+        try { w = new MainWindow(); }
+        catch (Exception ex)
+        {
+            // Never leave a windowless process behind: it would hold the single-instance pipe and swallow every later launch.
+            CrashLog.Write(ex, "startup");
+            var inner = ex; while (inner.InnerException != null) inner = inner.InnerException;
+            MessageBox.Show("PDF Studio couldn't start.\n\n" + inner.Message + "\n\nDetails were saved to " +
+                System.IO.Path.Combine(Core.Services.AppSettings.LocalDataFolder, "Logs"), "PDF Studio", MessageBoxButton.OK, MessageBoxImage.Error);
+            Environment.Exit(1);
+            return;
+        }
         MainWindow = w;
         if (shots >= 0)
         {
@@ -119,6 +130,8 @@ public partial class App : Application
     {
         CrashLog.Write(e.Exception, "ui");
         SnapshotAll();
+        // A failure before the main window is on screen can't be recovered from: exit instead of lingering invisibly.
+        if (PdfStudio.MainWindow.Instance is not { IsLoaded: true }) return;
         // Keep running unless the failure is in the process itself; the user's documents are snapshotted above.
         if (e.Exception is OutOfMemoryException or StackOverflowException or AccessViolationException) return;
         e.Handled = true;

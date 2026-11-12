@@ -29,6 +29,8 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\**\*.png" />
+    <!-- Window icons are loaded through pack URIs, so they must be compiled in (as well as copied for the file association). -->
+    <Resource Include="Assets\*.ico" />
     <None Update="Assets\PDFStudio.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets\pdf-document.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />

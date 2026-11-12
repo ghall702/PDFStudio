@@ -1,4 +1,11 @@
-## PDF Studio for Windows — first release
+## PDF Studio for Windows 1.0.1
+
+**Fixes 1.0.0, which installed but wouldn't open.** The main window's icon wasn't compiled into the app, so the window
+failed to load, and the app kept running invisibly. Every later launch, including opening a PDF, was handed to that
+invisible copy. If you installed 1.0.0, end any `PDFStudio.exe` in Task Manager, then run this installer over it.
+
+Startup failures now show an error message and exit instead of hiding. Every release build is also launched on
+Windows with a PDF and must open a window, or the release isn't published.
 
 A native Windows 11 PDF editor with the feel of PDF Expert for macOS. Built with WPF, .NET 8 and PDFium. No Electron,
 no web view.
@@ -45,7 +52,8 @@ Everything except the AI tools runs on your PC. Nothing is uploaded unless you s
 
 - This is the first public build.
 - The engine is covered by 54 automated tests on real documents, run on Windows and Linux.
-- The interface has been smoke-tested automatically on Windows, but hasn't had broad hands-on testing yet.
+- Each build is launch-checked on Windows (the window must open), but the interface hasn't had broad hands-on testing
+  yet.
 - Known limitations are listed in
   [docs/KNOWN-LIMITATIONS.md](https://github.com/ghall702/PDFStudio/blob/claude/compassionate-wozniak-4qvfk4/docs/KNOWN-LIMITATIONS.md).
   The main ones:
