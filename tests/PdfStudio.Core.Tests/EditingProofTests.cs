@@ -180,7 +180,8 @@ public class FontRoundTripDiagnostics
             _out.WriteLine(line);
             Console.WriteLine("FONT-DIAG " + line);
             Assert.Contains("Signed off Zébra ½", text);
-            Assert.Contains("Ωμέγα Привет", text);
+            // Only expect the Greek/Cyrillic line from fonts that actually contain those letters (Segoe UI Symbol doesn't).
+            if (FontResolver.MissingGlyphs(face, "ΩμέγαПривет".ToList()) is { Count: 0 }) Assert.Contains("Ωμέγα Привет", text);
             Assert.DoesNotContain('\u00A0', text);
         }
     }
