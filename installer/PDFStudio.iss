@@ -27,8 +27,13 @@ DefaultGroupName=PDF Studio
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-ArchitecturesAllowed={#Arch}compatible
-ArchitecturesInstallIn64BitMode={#Arch}compatible
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 MinVersion=10.0.19041
 OutputDir=..\artifacts
 OutputBaseFilename=PDFStudio-Setup-{#AppVersion}-{#Arch}

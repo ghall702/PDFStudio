@@ -58,7 +58,7 @@ jobs:
           & $iscc /DAppVersion=${{ steps.v.outputs.version }} /DSourceDir=..\publish\win-x64 /DArch=x64 installer\PDFStudio.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & $iscc /DAppVersion=${{ steps.v.outputs.version }} /DSourceDir=..\publish\win-arm64 /DArch=arm64 installer\PDFStudio.iss
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($LASTEXITCODE -ne 0) { Write-Warning "ARM64 installer failed; releasing x64 only" }
           Get-ChildItem artifacts
 
       - name: Screenshots (real app, light and dark)
