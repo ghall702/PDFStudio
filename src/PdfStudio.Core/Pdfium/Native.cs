@@ -183,6 +183,8 @@ public static unsafe class Native
     [DllImport(Lib)] public static extern int FPDFBitmap_GetStride(IntPtr bitmap);
     [DllImport(Lib)] public static extern int FPDFBitmap_GetFormat(IntPtr bitmap);
     [DllImport(Lib)] public static extern void FPDF_RenderPageBitmap(IntPtr bitmap, IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags);
+    /// <summary>Windows builds only: renders a page into a GDI device context (vector output for printing).</summary>
+    [DllImport(Lib)] public static extern void FPDF_RenderPage(IntPtr hdc, IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags);
     [DllImport(Lib)] public static extern void FPDF_RenderPageBitmapWithMatrix(IntPtr bitmap, IntPtr page, FsMatrix* matrix, FsRectF* clip, int flags);
     [DllImport(Lib)] public static extern int FPDF_RenderPageBitmap_Start(IntPtr bitmap, IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags, FsdkPause* pause);
     [DllImport(Lib)] public static extern int FPDF_RenderPageBitmapWithColorScheme_Start(IntPtr bitmap, IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags, void* colorScheme, FsdkPause* pause);

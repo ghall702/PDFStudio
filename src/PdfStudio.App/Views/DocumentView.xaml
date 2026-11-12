@@ -1,0 +1,82 @@
+<UserControl x:Class="PdfStudio.Views.DocumentView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:PdfStudio.Controls"
+             Background="{DynamicResource ViewerBg}" AllowDrop="True">
+    <DockPanel>
+        <!-- Main toolbar (dark) -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource ToolbarBg}" Height="48">
+            <Grid Margin="8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="LeftTools" Orientation="Horizontal" VerticalAlignment="Center"/>
+                <StackPanel x:Name="ModeTools" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"/>
+                <StackPanel x:Name="RightTools" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+        <!-- Contextual toolbar (light) -->
+        <Border x:Name="SubToolbar" DockPanel.Dock="Top" Background="{DynamicResource SubToolbarBg}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,0,1" Height="48">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="SubTools" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </ScrollViewer>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LeftColumn" Width="200"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="RightColumn" Width="0"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left sidebar: thumbnails / outline / comments -->
+            <Border x:Name="LeftPanel" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,4">
+                        <RadioButton x:Name="SideThumbs" Style="{StaticResource SubToolbarButton}" GroupName="side" IsChecked="True" Content="Pages" Checked="SideTab_Checked" Padding="8,0"/>
+                        <RadioButton x:Name="SideOutline" Style="{StaticResource SubToolbarButton}" GroupName="side" Content="Outline" Checked="SideTab_Checked" Padding="8,0"/>
+                        <RadioButton x:Name="SideNotes" Style="{StaticResource SubToolbarButton}" GroupName="side" Content="Notes" Checked="SideTab_Checked" Padding="8,0"/>
+                    </StackPanel>
+                    <Grid>
+                        <c:PageGrid x:Name="Thumbs" Compact="True"/>
+                        <TreeView x:Name="Outline" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="4,0"/>
+                        <ListBox x:Name="Notes" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="4,0" HorizontalContentAlignment="Stretch"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- Main area -->
+            <Grid Grid.Column="1" x:Name="MainArea">
+                <c:PdfView x:Name="View"/>
+                <c:PageGrid x:Name="Grid" Visibility="Collapsed"/>
+                <Canvas x:Name="EditorLayer" ClipToBounds="True"/>
+                <!-- Search bar -->
+                <Border x:Name="SearchBar" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,10,18,0" Padding="8,6" CornerRadius="10"
+                        Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Separator}" BorderThickness="1" Visibility="Collapsed">
+                    <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.18"/></Border.Effect>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox x:Name="SearchBox" Width="240" KeyDown="SearchBox_KeyDown" TextChanged="SearchBox_TextChanged"/>
+                        <TextBlock x:Name="SearchCount" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource TextSecondary}" FontSize="12" MinWidth="64"/>
+                        <Button Content="&#xE70E;" FontFamily="{StaticResource IconFont}" Padding="8,4" MinHeight="0" ToolTip="Previous (Shift+Enter)" Click="SearchPrev_Click"/>
+                        <Button Content="&#xE70D;" FontFamily="{StaticResource IconFont}" Padding="8,4" MinHeight="0" Margin="4,0,0,0" ToolTip="Next (Enter)" Click="SearchNext_Click"/>
+                        <CheckBox x:Name="SearchCase" Content="Aa" Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="Match case" Checked="SearchOpt_Changed" Unchecked="SearchOpt_Changed"/>
+                        <Button Content="&#xE711;" FontFamily="{StaticResource IconFont}" Padding="8,4" MinHeight="0" Margin="8,0,0,0" Click="SearchClose_Click"/>
+                    </StackPanel>
+                </Border>
+                <!-- Page indicator -->
+                <Border x:Name="PagePill" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,18" Padding="12,5" CornerRadius="14"
+                        Background="#CC1C1C1E" IsHitTestVisible="False" Opacity="0">
+                    <TextBlock x:Name="PagePillText" Foreground="White" FontSize="12.5"/>
+                </Border>
+                <!-- Loading -->
+                <TextBlock x:Name="StatusText" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="12,0,0,10" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+            </Grid>
+
+            <!-- Right panel: inspector or Ask Copilot -->
+            <Border x:Name="RightPanel" Grid.Column="2" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Separator}" BorderThickness="1,0,0,0">
+                <ContentControl x:Name="RightContent"/>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>
