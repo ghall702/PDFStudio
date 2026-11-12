@@ -161,7 +161,7 @@ public static class PrintWindow
                 t.PageOrientation = land ? PageOrientation.Landscape : PageOrientation.Portrait;
             }
             if (source.SelectedIndex > 0 && Enum.TryParse<InputBin>((string)source.SelectedItem, out var bin)) t.InputBin = bin;
-            t.Duplexing = duplex.SelectedItem as string switch { "Two-sided (long edge)" => Duplexing.TwoSidedLongEdge, "Two-sided (short edge)" => Duplexing.TwoSidedShortEdge, _ => Duplexing.OneSided };
+            t.Duplexing = (duplex.SelectedItem as string) switch { "Two-sided (long edge)" => Duplexing.TwoSidedLongEdge, "Two-sided (short edge)" => Duplexing.TwoSidedShortEdge, _ => Duplexing.OneSided };
             if (layout.SelectedIndex == 6 && caps?.DuplexingCapability?.Contains(Duplexing.TwoSidedShortEdge) == true) t.Duplexing = Duplexing.TwoSidedShortEdge;
             t.OutputColor = color.SelectedIndex == 1 ? OutputColor.Grayscale : OutputColor.Color;
             t.CopyCount = 1; // copies are handled by PDF Studio (works with every driver)

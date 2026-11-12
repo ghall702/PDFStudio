@@ -443,8 +443,7 @@ public sealed class ToolRunner
     private async Task MetadataAsync()
     {
         var d = Doc!.Document;
-        var src = await Task.Run(() => SourcePath(d));
-        var m = PdfSecurity.ReadMetadata(src, d.Password);
+        var m = await Task.Run(() => PdfSecurity.ReadMetadata(d));
         var f = new FormDialog("Document Properties", $"{d.DisplayName} · {d.PageCount} pages · PDF {d.FileVersion / 10.0:0.0}{(d.IsEncrypted ? " · encrypted" : "")}{(d.SignatureCount > 0 ? $" · {d.SignatureCount} signature(s)" : "")}", "Save");
         f.TextField("title", "Title", m.Title ?? "");
         f.TextField("author", "Author", m.Author ?? "");
@@ -452,13 +451,15 @@ public sealed class ToolRunner
         f.TextField("keywords", "Keywords", m.Keywords ?? "");
         f.Note($"Created: {m.Created?.ToString() ?? "—"}    Modified: {m.Modified?.ToString() ?? "—"}\nCreator: {m.Creator ?? "—"}    Producer: {m.Producer ?? "—"}");
         if (!f.Show()) return;
-        if (d.IsDirty && !Ui.Confirm("Save changes first?", "Metadata is written to the file on disk. Your other unsaved changes will be saved too.", "Save")) return;
         if (d.FilePath == null) { Ui.Info("Save first", "Save the document before editing its properties."); return; }
+        if (d.IsDirty && !Ui.Confirm("Save changes first?", "Metadata is written to the file on disk. Your other unsaved changes will be saved too.", "Save")) return;
         if (d.IsDirty) await View!.SaveAsync();
         var path = d.FilePath!;
         // The open document reads from this file, so write to a temp file, then reopen.
         var tmp = path + ".meta.tmp";
-        PdfSecurity.WriteMetadata(path, tmp, new PdfMetadata { Title = f.Str("title"), Author = f.Str("author"), Subject = f.Str("subject"), Keywords = f.Str("keywords") }, d.Password);
+        var meta = new PdfMetadata { Title = f.Str("title"), Author = f.Str("author"), Subject = f.Str("subject"), Keywords = f.Str("keywords") };
+        var pw = d.Password;
+        await Task.Run(() => PdfSecurity.WriteMetadata(path, tmp, meta, pw));
         int page = View!.View.CurrentPage;
         await _main.CloseTabAsync(Doc!);
         File.Move(tmp, path, true);

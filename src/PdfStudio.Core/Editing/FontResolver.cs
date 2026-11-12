@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace PdfStudio.Core.Editing;
 
 /// <summary>A font face installed on the system (TrueType/OpenType file), indexed by its 'name' table.</summary>
-public sealed record SystemFontFace(string Family, string SubFamily, string FullName, string PostScriptName, string FilePath, bool Bold, bool Italic);
+public sealed record SystemFontFace(string Family, string SubFamily, string FullName, string PostScriptName, string FilePath, bool Bold, bool Italic, bool Embeddable = true);
 
 /// <summary>
 /// Finds installed fonts that match a PDF font, for editing text whose original (often subset-embedded) font lacks
@@ -51,7 +51,9 @@ public static partial class FontResolver
             {
                 var ext = Path.GetExtension(f).ToLowerInvariant();
                 if (ext is not (".ttf" or ".otf")) continue;
-                try { var face = ReadFace(f); if (face != null) list.Add(face); } catch { }
+                // Fonts whose licence forbids embedding (OS/2 fsType “restricted licence”, or bitmap-only) are never
+                // offered: editing embeds a subset of the chosen font into the user's PDF.
+                try { var face = ReadFace(f); if (face != null && face.Embeddable) list.Add(face); } catch { }
             }
         }
         return list;
@@ -102,6 +104,7 @@ public static partial class FontResolver
         string sub = names.GetValueOrDefault(17) ?? names.GetValueOrDefault(2) ?? "Regular";
         bool bold = sub.Contains("Bold", StringComparison.OrdinalIgnoreCase) || sub.Contains("Black", StringComparison.OrdinalIgnoreCase) || sub.Contains("Heavy", StringComparison.OrdinalIgnoreCase);
         bool italic = sub.Contains("Italic", StringComparison.OrdinalIgnoreCase) || sub.Contains("Oblique", StringComparison.OrdinalIgnoreCase);
+        bool embeddable = true;
         if (os2Off > 0)
         {
             var os2 = new byte[64];
@@ -110,11 +113,13 @@ public static partial class FontResolver
             {
                 int weight = BinaryPrimitives.ReadUInt16BigEndian(os2.AsSpan(4));
                 int fsSel = BinaryPrimitives.ReadUInt16BigEndian(os2.AsSpan(62));
+                int fsType = BinaryPrimitives.ReadUInt16BigEndian(os2.AsSpan(8));
+                embeddable = (fsType & 0x000F) != 0x0002 && (fsType & 0x0200) == 0;
                 bold |= weight >= 600 || (fsSel & 0x20) != 0;
                 italic |= (fsSel & 0x01) != 0;
             }
         }
-        return new SystemFontFace(family, sub, names.GetValueOrDefault(4) ?? family, names.GetValueOrDefault(6) ?? "", path, bold, italic);
+        return new SystemFontFace(family, sub, names.GetValueOrDefault(4) ?? family, names.GetValueOrDefault(6) ?? "", path, bold, italic, embeddable);
     }
 
     [GeneratedRegex("^[A-Z]{6}\\+")] private static partial Regex SubsetPrefix();

@@ -206,8 +206,17 @@ public partial class DocumentView : UserControl, IEditorHost
         else if (Tab.Mode == DocumentMode.Pages) SetMode(DocumentMode.Read);
     }
 
+    private bool _signatureWarningShown;
+
     public void SetMode(DocumentMode mode)
     {
+        if (mode is not (DocumentMode.Read or DocumentMode.Measure) && !_signatureWarningShown && AppServices.Settings.WarnBeforeInvalidatingSignatures
+            && Document.SignatureCount is var sigs && sigs > 0)
+        {
+            _signatureWarningShown = true;
+            if (!Ui.Confirm("This document is digitally signed", $"It has {sigs} digital signature{(sigs == 1 ? "" : "s")}. Changing and saving it will invalidate {(sigs == 1 ? "it" : "them")}. You can save your changes as a new copy to keep the signed original.", "Edit anyway"))
+            { foreach (var (m, b) in _modeButtons) b.IsChecked = m == Tab.Mode; return; }
+        }
         CommitTextEdit();
         Tab.Mode = mode;
         foreach (var (m, b) in _modeButtons) b.IsChecked = m == mode;

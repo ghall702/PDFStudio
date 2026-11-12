@@ -86,6 +86,7 @@ public partial class App : Application
                 foreach (var (pdf, _, _) in orphans) { try { File.Delete(pdf); File.Delete(pdf + ".json"); } catch { } }
             }
         }
+        if (s.CheckForUpdates) _ = UpdateCheck.RunAsync(w);
         // 2. Files from the command line (Explorer “Open with”, default app), else the previous session's tabs.
         if (files.Length > 0) await w.OpenFilesAsync(files);
         else if (s.RestoreOpenTabs && s.OpenTabs.Count > 0)
@@ -285,5 +286,30 @@ public sealed class BenchmarkRun
             ["input_latency_ms_p99"] = l.Length > 0 ? Math.Round(l[(int)(l.Length * 0.99)], 2) : 0,
             ["input_latency_ms_max"] = l.Length > 0 ? Math.Round(l[^1], 2) : 0,
         };
+    }
+}
+
+/// <summary>Once per day, asks GitHub for the latest release tag and shows a toast if it's newer. Sends nothing else.</summary>
+public static class UpdateCheck
+{
+    public const string ReleasesPage = "https://github.com/ghall702/PDFStudio/releases";
+
+    public static async Task RunAsync(MainWindow w)
+    {
+        try
+        {
+            var stamp = System.IO.Path.Combine(Core.Services.AppSettings.LocalDataFolder, "update-check.txt");
+            if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) < TimeSpan.FromDays(1)) return;
+            await Task.Delay(TimeSpan.FromSeconds(15));
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("PDFStudio-UpdateCheck");
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            using var doc = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/ghall702/PDFStudio/releases/latest"));
+            File.WriteAllText(stamp, DateTime.UtcNow.ToString("O"));
+            var tag = doc.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
+            if (Version.TryParse(tag, out var latest) && latest > (typeof(App).Assembly.GetName().Version ?? new Version(0, 0)))
+                w.ShowToast($"PDF Studio {latest} is available — Settings ▸ About & Updates", 8);
+        }
+        catch { } // offline, private repository or no releases: stay silent
     }
 }

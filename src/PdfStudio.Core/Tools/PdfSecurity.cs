@@ -50,16 +50,42 @@ public static class PdfSecurity
         });
     }
 
-    public static PdfMetadata ReadMetadata(string path, string? password = null)
+    /// <summary>Reads the Info dictionary through PDFium (no second parse of the file; fine for very large PDFs).</summary>
+    public static PdfMetadata ReadMetadata(Documents.PdfDocument doc)
     {
-        using var doc = password == null ? PdfReader.Open(path, PdfDocumentOpenMode.InformationOnly) : PdfReader.Open(path, password, PdfDocumentOpenMode.InformationOnly);
-        var i = doc.Info;
+        string? T(string tag) { var v = doc.GetMetaText(tag); return string.IsNullOrEmpty(v) ? null : v; }
         return new PdfMetadata
         {
-            Title = i.Title, Author = i.Author, Subject = i.Subject, Keywords = i.Keywords, Creator = i.Creator, Producer = i.Producer,
-            Created = i.CreationDate == DateTime.MinValue ? null : i.CreationDate,
-            Modified = i.ModificationDate == DateTime.MinValue ? null : i.ModificationDate,
+            Title = T("Title"), Author = T("Author"), Subject = T("Subject"), Keywords = T("Keywords"), Creator = T("Creator"), Producer = T("Producer"),
+            Created = ParsePdfDate(T("CreationDate")), Modified = ParsePdfDate(T("ModDate")),
         };
+    }
+
+    /// <summary>Parses a PDF date string such as <c>D:20240131093000+01'00'</c>.</summary>
+    public static DateTime? ParsePdfDate(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        s = s.Trim();
+        if (s.StartsWith("D:", StringComparison.Ordinal)) s = s[2..];
+        var digits = new string(s.TakeWhile(char.IsDigit).ToArray());
+        if (digits.Length < 4) return null;
+        int Part(int start, int len, int def) => digits.Length >= start + len && int.TryParse(digits.AsSpan(start, len), out var v) ? v : def;
+        try
+        {
+            var local = new DateTime(Part(0, 4, 1), Math.Clamp(Part(4, 2, 1), 1, 12), Math.Clamp(Part(6, 2, 1), 1, 31), Math.Min(Part(8, 2, 0), 23), Math.Min(Part(10, 2, 0), 59), Math.Min(Part(12, 2, 0), 59));
+            var rest = s[digits.Length..];
+            if (rest.Length == 0) return local;
+            if (rest[0] == 'Z') return DateTime.SpecifyKind(local, DateTimeKind.Utc).ToLocalTime();
+            if (rest[0] is '+' or '-')
+            {
+                var tz = new string(rest[1..].Where(char.IsDigit).ToArray());
+                int h = tz.Length >= 2 ? int.Parse(tz[..2]) : 0, m = tz.Length >= 4 ? int.Parse(tz[2..4]) : 0;
+                var offset = new TimeSpan(h, m, 0) * (rest[0] == '-' ? -1 : 1);
+                return new DateTimeOffset(local, offset).LocalDateTime;
+            }
+            return local;
+        }
+        catch (ArgumentOutOfRangeException) { return null; }
     }
 
     public static void WriteMetadata(string inputPath, string outputPath, PdfMetadata m, string? password = null)

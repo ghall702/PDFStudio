@@ -19,6 +19,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Product>PDF Studio for Windows</Product>
     <Description>PDF Studio for Windows</Description>
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\PdfStudio.Core\PdfStudio.Core.csproj" />
@@ -30,5 +31,7 @@
     <Resource Include="Assets\**\*.png" />
     <None Update="Assets\PDFStudio.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets\pdf-document.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\LICENSE')" />
   </ItemGroup>
 </Project>

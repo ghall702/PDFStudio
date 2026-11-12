@@ -183,6 +183,10 @@ public sealed class FinderService : IAsyncDisposable
     /// <summary>Tells Finder new files exist (refreshes/highlights open views; never steals focus). Best effort.</summary>
     public async Task NotifyExportedAsync(IEnumerable<string> paths)
     {
+        paths = paths.ToList();
+        if (_settings.ApplyFinderTags && !string.IsNullOrWhiteSpace(_settings.ExportTag))
+            foreach (var p in paths.Where(File.Exists))
+                try { WriteTags(p, ReadTags(p).Append(_settings.ExportTag).Distinct(StringComparer.OrdinalIgnoreCase)); } catch { }
         if (!Enabled || !_settings.NotifyFinderAfterExport || !IsInstalled) return;
         Start();
         try

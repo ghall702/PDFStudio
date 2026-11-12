@@ -96,6 +96,7 @@ public sealed class AppSettings
     public bool StartFinderIfNeeded { get; set; } = true;
     public bool NotifyFinderAfterExport { get; set; } = true;
     public bool ApplyFinderTags { get; set; }
+    public string ExportTag { get; set; } = "Blue";
 
     // Privacy & security
     public bool ClearRecentsOnExit { get; set; }

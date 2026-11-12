@@ -314,7 +314,17 @@ public sealed class SettingsWindow : Window
                 Toggle("Keep crash-recovery copies of edited documents", S.CrashRecovery, v => S.CrashRecovery = v, "Stored in your local app data folder and deleted after you save or close.");
                 Toggle("Warn before invalidating digital signatures", S.WarnBeforeInvalidatingSignatures, v => S.WarnBeforeInvalidatingSignatures = v);
                 Toggle("Clear recent files when closing PDF Studio", S.ClearRecentsOnExit, v => S.ClearRecentsOnExit = v);
-                Actions(Btn("Clear recent files", () => AppServices.Recents.ClearRecents()), Btn("Clear Ask Copilot history", () => { foreach (var d in MainWindow.Instance?.Documents ?? Enumerable.Empty<ViewModels.DocumentTab>()) d.Chat.Clear(); }));
+                Actions(Btn("Clear recent files", () => AppServices.Recents.ClearRecents()), Btn("Clear Ask Copilot history", () => { foreach (var d in MainWindow.Instance?.Documents ?? Enumerable.Empty<ViewModels.DocumentTab>()) d.Chat.Clear(); }),
+                        Btn("Delete all local data…", () =>
+                        {
+                            if (!Ui.Confirm("Delete all local data?", "Removes the saved OpenAI key, signatures, thumbnails, recovery copies and logs from this PC. Your PDFs are not touched.", "Delete")) return;
+                            AppServices.Secrets.Delete(AppServices.OpenAiKeyName);
+                            foreach (var sub in new[] { "Thumbs", "Recovery", "Logs", "Signatures", "secrets" })
+                                try { Directory.Delete(System.IO.Path.Combine(AppSettings.LocalDataFolder, sub), true); } catch { }
+                            try { Directory.Delete(System.IO.Path.Combine(AppSettings.AppDataFolder, "Signatures"), true); } catch { }
+                            AppServices.Recents.ClearRecents();
+                            Ui.Info("Local data deleted", "Done.");
+                        }));
                 break;
             case "about":
                 Header("About PDF Studio");
@@ -322,7 +332,8 @@ public sealed class SettingsWindow : Window
                 Note("Uses PDFium (BSD-3-Clause), SkiaSharp (MIT), Open XML SDK (MIT), PDFsharp (MIT), and the Finder for Windows / DownloadDock integration libraries. Full notices: THIRD-PARTY-NOTICES.md in the install folder.");
                 Actions(Btn("Open third-party notices", () => OpenFile(System.IO.Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.md"))),
                         Btn("Open log & data folder", () => Process.Start(new ProcessStartInfo(AppSettings.LocalDataFolder) { UseShellExecute = true })));
-                Toggle("Check for updates on GitHub", S.CheckForUpdates, v => S.CheckForUpdates = v);
+                Toggle("Check for updates on GitHub", S.CheckForUpdates, v => S.CheckForUpdates = v, "Once a day PDF Studio asks GitHub for the latest release number. Nothing else is sent.");
+                Actions(Btn("Open releases page", () => OpenFile(UpdateCheck.ReleasesPage)));
                 break;
         }
     }
@@ -338,6 +349,8 @@ public sealed class SettingsWindow : Window
         Note($"Finder installed: {(f.IsInstalled ? "yes" : "no — the Windows dialogs will be used automatically")} · connected: {(f.Connected ? "yes" : "no")}");
         Toggle("Start Finder if it isn't running (when Finder allows it)", S.StartFinderIfNeeded, v => S.StartFinderIfNeeded = v);
         Toggle("Tell Finder about exported files", S.NotifyFinderAfterExport, v => S.NotifyFinderAfterExport = v, "Finder refreshes and highlights them; it never steals focus.");
+        Toggle("Tag files PDF Studio exports", S.ApplyFinderTags, v => { S.ApplyFinderTags = v; Show("finder"); }, "Adds a Finder colour tag to every exported or converted file.");
+        if (S.ApplyFinderTags) Choice("Tag", new[] { "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey" }, S.ExportTag, v => S.ExportTag = v);
         Actions(Btn("Test: choose a file with Finder", async () =>
         {
             var r = await AppServices.Dialogs.OpenAsync(this, "Test", false, FileFilter.Pdf, FileFilter.All);

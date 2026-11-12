@@ -17,6 +17,43 @@ public class ToolsTests
     public ToolsTests(ITestOutputHelper o) => _out = o;
 
     [Fact]
+    public void Password_and_metadata_round_trip()
+    {
+        var src = Fixtures.Path("word_export.pdf");
+        // Metadata: write with PDFsharp, read back through PDFium.
+        var meta = Fixtures.Temp("meta.pdf");
+        PdfSecurity.WriteMetadata(src, meta, new PdfMetadata { Title = "Quarterly Ünïcode report", Author = "Test Author", Subject = "S", Keywords = "a, b" });
+        using (var d = PdfDocument.Open(meta))
+        {
+            var m = PdfSecurity.ReadMetadata(d);
+            Assert.Equal("Quarterly Ünïcode report", m.Title);
+            Assert.Equal("Test Author", m.Author);
+            Assert.Equal("a, b", m.Keywords);
+            using var orig = PdfDocument.Open(src);
+            Assert.Equal(Fixtures.Squash(orig.GetPageText(0)), Fixtures.Squash(d.GetPageText(0)));
+        }
+        // Strip.
+        var stripped = Fixtures.Temp("stripped.pdf");
+        File.Copy(meta, stripped, true);
+        PdfSecurity.StripMetadata(stripped);
+        using (var d = PdfDocument.Open(stripped)) Assert.Null(PdfSecurity.ReadMetadata(d).Title);
+        // AES-256 password: PDFium refuses without it, opens with it, text intact.
+        var locked = Fixtures.Temp("locked.pdf");
+        PdfSecurity.SetPassword(src, locked, new PasswordOptions { OpenPassword = "s3cret-Pw", OwnerPassword = "owner-Pw" });
+        Assert.ThrowsAny<Exception>(() => PdfDocument.Open(locked));
+        using (var d = PdfDocument.Open(locked, "s3cret-Pw"))
+        {
+            Assert.True(d.IsEncrypted);
+            Assert.Equal(PdfDocument.Open(src).PageCount, d.PageCount);
+            Assert.False(string.IsNullOrWhiteSpace(d.GetPageText(0)));
+        }
+        // Dates.
+        Assert.Equal(new DateTimeOffset(2024, 1, 31, 9, 30, 0, TimeSpan.FromHours(1)).LocalDateTime, PdfSecurity.ParsePdfDate("D:20240131093000+01'00'"));
+        Assert.Equal(new DateTime(2023, 5, 1), PdfSecurity.ParsePdfDate("D:20230501"));
+        Assert.Null(PdfSecurity.ParsePdfDate("garbage"));
+    }
+
+    [Fact]
     public void Compression_presets_estimate_and_reduce_with_text_preserved()
     {
         var src = Fixtures.Path("word_export.pdf");

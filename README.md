@@ -1,1 +1,59 @@
-# PDFStudio
+# PDF Studio for Windows
+
+A native Windows 11 PDF editor modelled on the look and feel of PDF Expert for macOS. Built with WPF on .NET 8 (C#,
+MVVM) and Google's PDFium engine. No Electron, no web view.
+
+- **Viewer:** smooth continuous scrolling, pinch/Ctrl-wheel zoom at the pointer, and tiled rendering. The page cache
+  is bounded by a memory budget. Built for very large files: an 800 MB, 683-page photo PDF opens in about 12 ms
+  (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+- **Editing:** edit existing text in its original font, falling back per character to a matching installed font.
+  Move, replace, crop, rotate, export and delete existing images. Also annotations, signatures, forms, redaction
+  that really removes content, and measuring.
+- **Pages:** a thumbnail grid with drag-to-reorder. Drop PDFs or images between pages. Rotate, duplicate,
+  extract, split, merge, crop, resize, page numbers and watermarks.
+- **Conversion:**
+  - OCR (Windows OCR built in; Tesseract optional) to searchable PDF or to Word, in flowing or preserve-layout mode.
+  - PDF to Word, Excel, PowerPoint, text and images.
+  - True extraction of embedded images.
+  - Images, Word, Excel and PowerPoint to PDF.
+- **Compression:** Extreme, Recommended and Low presets, with size estimates before you compress.
+- **Printing:** the manufacturer's driver dialog, n-up, booklet and duplex. Printing runs in the background.
+- **Ask Copilot (OpenAI, your own key):**
+  - chat with page references
+  - summaries, transcription, translation, study notes and key information
+  - AI document comparison
+  - generated Word documents
+  - the **AI PowerPoint generator**: wizard, 12 templates, AI-designed themes, your own .pptx/.potx templates,
+    editable outline, native editable charts, tables and notes, and validation before export.
+- **Windows integration:**
+  - installer, file association and the Default apps entry
+  - single instance, jump-to-file from Explorer, crash recovery
+  - light and dark themes that follow Windows
+  - Finder for Windows integration: file picker, reveal, colour tags
+  - a 14-category Settings window.
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/BUILDING.md](docs/BUILDING.md) | Build, test, publish, installer |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the engine, renderer and UI fit together; performance design |
+| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | Measured performance and memory, and how to reproduce |
+| [docs/AI.md](docs/AI.md) | OpenAI integration, model policy, privacy, costs |
+| [docs/PRESENTATIONS.md](docs/PRESENTATIONS.md) | The presentation generator |
+| [docs/FINDER.md](docs/FINDER.md) | Finder for Windows integration |
+| [docs/FEATURE-REPORT.md](docs/FEATURE-REPORT.md) | Feature-by-feature completion status and how each was verified |
+| [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md) | What doesn't work yet or works with caveats |
+| [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Licensing report |
+
+## Quick start (developers)
+
+```powershell
+git clone --recurse-submodules https://github.com/ghall702/PDFStudio.git
+cd PDFStudio
+dotnet test tests/PdfStudio.Core.Tests
+dotnet run --project src/PdfStudio.App
+```
+
+Requires Windows 10 2004 (build 19041) or later; Windows 11 recommended. The .NET 8 SDK is needed to build. The
+installer is self-contained, so users don't need .NET installed.
