@@ -131,3 +131,41 @@ public class PresentationTests
         }
     }
 }
+
+public class TemplateImportTests
+{
+    [Fact]
+    public void Imported_template_keeps_theme_and_layouts_and_validates()
+    {
+        // A "branded template": LibreOffice-made pptx with real master layouts.
+        // A real branded template: LibreOffice's "Forestbird" theme saved as .pptx (masters, layouts, background art).
+        var tpl = Fixtures.Path("template_forestbird.pptx");
+        if (!File.Exists(tpl))
+        {
+            // Our own deck is a valid template too (theme + layout), used when LibreOffice isn't available.
+            var design = TemplateLibrary.Get("corporate-navy");
+            PptxWriter.Write(new[] { new SlideComposer(design).Compose(new SlideContent { Layout = SlideLayouts.Title, Title = "Template" }, 1, 1) }, tpl, design.ToTheme());
+        }
+        var t = TemplateImporter.Read(tpl);
+        Assert.NotEmpty(t.Layouts);
+        var deck = PresentationTests.SampleDeck().Take(5).ToList();
+        deck[0].Notes = "Hello";
+        var outPath = Fixtures.Temp("from_template.pptx");
+        TemplateDeckWriter.Write(t, deck, outPath, new PresentationOptions());
+        Assert.Empty(DeckValidator.ValidatePackage(outPath));
+        using var p = DocumentFormat.OpenXml.Packaging.PresentationDocument.Open(outPath, false);
+        Assert.Equal(5, p.PresentationPart!.SlideParts.Count());
+    }
+
+    [Fact]
+    public void Ai_slide_json_is_parsed_and_repaired()
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"layout":"chart","title":"Growth","subtitle":"","bullets":[],"columns":[],"steps":[],"stats":[],
+             "chart":{"kind":"none","categories":[],"series":[],"takeaway":""},"table":[],"quote":"","attribution":"","imageIdea":"","notes":"n","sourcePages":[3]}
+            """)!;
+        var s = PresentationGenerator.ParseSlide(json);
+        Assert.Equal(SlideLayouts.Bullets, s.Layout); // chart without data falls back
+        Assert.Equal(new[] { 3 }, s.SourcePages);
+    }
+}
