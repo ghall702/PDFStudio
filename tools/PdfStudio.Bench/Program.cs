@@ -17,10 +17,53 @@ return args.FirstOrDefault() switch
     "gen-text" => Gen.Text(args[1], int.Parse(args[2])),
     "run" => Bench.Run(args[1], args.Length > 2 ? args[2] : null),
     "mem" => Bench.MemoryGrowth(args[1], args.Contains("--recycle")),
+    "latency" => Latency.Run(args[1], args.Length > 2 ? double.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture) : 8),
     _ => Usage(),
 };
 
-static int Usage() { Console.WriteLine("gen-photos <out> <MB> | gen-text <out> <pages> | run <pdf> [report.md]"); return 2; }
+static int Usage() { Console.WriteLine("gen-photos <out> <MB> | gen-text <out> <pages> | run <pdf> [report.md] | mem <pdf> [--recycle] | latency <pdf> [ms per read]"); return 2; }
+
+/// <summary>
+/// Opening on slow storage: every read waits <c>ms</c> (≈ a hard-disk seek or a network round trip). Compares the
+/// exact page registry (one read per page before first paint) with progressive opening (first pages only).
+/// </summary>
+static class Latency
+{
+    sealed class SlowSource : PdfStudio.Core.Pdfium.PdfByteSource
+    {
+        private readonly Microsoft.Win32.SafeHandles.SafeFileHandle _h;
+        private readonly double _ms;
+        public int Reads;
+        public SlowSource(string path, double ms) { _h = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess); _ms = ms; Length = RandomAccess.GetLength(_h); }
+        public override long Length { get; }
+        protected override int Read(long position, Span<byte> destination)
+        {
+            Interlocked.Increment(ref Reads);
+            var until = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(_ms * System.Diagnostics.Stopwatch.Frequency / 1000);
+            while (System.Diagnostics.Stopwatch.GetTimestamp() < until) Thread.SpinWait(50);
+            return RandomAccess.Read(_h, destination, position);
+        }
+        public override void Dispose() { base.Dispose(); _h.Dispose(); }
+    }
+
+    public static int Run(string path, double ms)
+    {
+        PdfiumLibrary.EnsureInitialized();
+        foreach (var progressive in new[] { false, true })
+        {
+            var src = new SlowSource(path, ms);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            using var doc = PdfDocument.OpenSourceForBenchmark(src, Path.GetFileNameWithoutExtension(path), progressive);
+            double open = sw.Elapsed.TotalMilliseconds; int reads = src.Reads;
+            using (var b = doc.Render(0, 1200, (int)(1200 * doc.Pages[0].Height / doc.Pages[0].Width), 0, 0, 1200, (int)(1200 * doc.Pages[0].Height / doc.Pages[0].Width), RenderOptions.Display, PdfStudio.Core.Pdfium.GatePriority.Interactive, default)) { }
+            double first = sw.Elapsed.TotalMilliseconds;
+            while (!doc.PageSizesComplete) Thread.Sleep(5);
+            Console.WriteLine($"{(progressive ? "progressive" : "exact      ")}  {ms} ms/read: open {open,8:0} ms ({reads} reads)  first page sharp {first,8:0} ms  all page sizes known {sw.Elapsed.TotalMilliseconds,8:0} ms");
+
+        }
+        return 0;
+    }
+}
 
 static class Gen
 {

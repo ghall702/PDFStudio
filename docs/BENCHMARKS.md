@@ -118,6 +118,45 @@ Documents with unsaved edits are never recycled.
 | Compression, Extreme / Recommended (LibreOffice-made test document with photos) | −83% / −78%, each within 2% of the estimate shown beforehand |
 | OCR (Tesseract, 200 dpi scan skewed 1.5°) | Skew detected; 53–67 words recognised in about 2.5 s; searchable text layer added as one undoable step |
 
+## After adding i ♡ tools (re-measured)
+
+The viewer code path wasn't changed by the tools suite. The same scroll benchmark, re-run after the expansion:
+
+| | 800 MB photos | 1,000-page text |
+|---|---|---|
+| Page frames blank, idle scroll | 0.19% (4) | 0.12% (2) |
+| Page frames blank, with background 300-dpi rendering | 0.19% (4; 212 background renders) | 0.12% (2; 448 background renders) |
+| Pages sharp on arrival (95th percentile) | within 0.8 ms | within 0.6 ms |
+| Peak working set | 664 MB | 458 MB |
+
+The registry, dashboard, tool windows and workflow engine add nothing at start-up. They're created on first use.
+
+### Opening on slow storage (found and fixed)
+
+Two benchmark runs reported an 800 MB open taking 48–60 s, while other runs took 13 ms. The cause was measured, not
+guessed:
+
+- **Cause:** building the page list read every page's size up front, one 512-byte read per page at that page
+  object's position in the file. That's 706 reads for 683 pages. With a warm cache or an SSD that costs under 0.1 s. On
+  storage with high latency per read (a hard disk, a network share, or this VM's disk after its cache was evicted)
+  every read is a seek.
+- **Fix:** progressive page sizes, used only when the viewer opens a file.
+  - The first pages are read immediately (at least 16, for up to 25 ms).
+  - The remaining pages assume the last known size and are filled in at background priority in batches.
+  - The view re-lays out only if a page turns out to differ.
+  - Any code that asks for a specific page's size still gets the exact value at once.
+  - Tools and tests keep exact sizes from the start.
+- **Benchmark:** `latency` delays every read by a fixed time, to model slow storage reproducibly.
+
+| File | Delay per read | Before: open / first page sharp | **Now: open / first page sharp** | All page sizes known (background) |
+|---|---|---|---|---|
+| 800 MB photos | 8 ms (hard disk) | 5,718 / 5,815 ms (706 reads) | **317 / 406 ms** (39 reads) | 5,763 ms |
+| 800 MB photos | 1 ms | 727 / 789 ms | **53 / 124 ms** (48 reads) | 814 ms |
+| 1,000-page text | 8 ms | 8,321 / 8,380 ms (1,030 reads) | **374 / 415 ms** (46 reads) | 8,341 ms |
+
+Without the slowed-down source (warm cache), the reads before first display dropped from 706 to 247. Most of those
+are because the 25 ms budget allows more reads when they're fast.
+
 ## History: problems the benchmarks found and fixed
 
 - **Memory growth on large files.** Visiting every page retained 906 MB. Document recycling was added, and memory
@@ -126,6 +165,8 @@ Documents with unsaved edits are never recycled.
   changed from quarter-octave to eighth-octave steps.
 - **Pages briefly blank on tall pages.** Prefetch sometimes missed the next page. It now always includes the next and
   previous page.
+- **Slow first display of huge files on slow storage.** One random read per page happened before the first paint. Page
+  sizes are now read progressively: first page sharp in 0.41 s instead of 5.8 s at 8 ms per read.
 
 ## Reproducing
 
@@ -147,4 +188,8 @@ dotnet bench/PdfStudio.Bench.dll run photos800.pdf report.md
 
 ```bash
 dotnet bench/PdfStudio.Bench.dll mem photos800.pdf --recycle
+```
+
+```bash
+dotnet bench/PdfStudio.Bench.dll latency photos800.pdf 8
 ```

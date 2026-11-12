@@ -296,6 +296,43 @@ public class SuiteTests
         Assert.Contains("**+CHANGED**", File.ReadAllText(md));
     }
 
+    // ------------------------------------------------------------------ Progressive page sizes (huge files on slow disks)
+
+    [Fact]
+    public async Task Progressive_open_reads_first_pages_now_and_the_rest_in_the_background()
+    {
+        // 40 pages: A4 portrait, with A3 landscape pages mixed in.
+        var path = Fixtures.Temp("mixed-sizes.pdf");
+        using (var d = PdfDocument.CreateNew())
+        {
+            for (int i = 0; i < 40; i++) { if (i % 7 == 5) d.InsertBlankPage(i, 1191, 842); else d.InsertBlankPage(i, 595, 842); }
+            d.Save(path, new SaveOptions { BecomeDocumentPath = false });
+        }
+        int oldMin = PdfDocument.ProgressiveMinExact, oldBudget = PdfDocument.ProgressiveBudgetMs;
+        PdfDocument.ProgressiveMinExact = 2; PdfDocument.ProgressiveBudgetMs = 0;
+        try
+        {
+            var sizesChanged = new TaskCompletionSource();
+            using var doc = PdfDocument.Open(path, null, progressivePageSizes: true);
+            doc.Changed += (_, e) => { if (e.Kind == PageChangeKind.Sizes) sizesChanged.TrySetResult(); };
+            Assert.Equal(40, doc.PageCount);
+            // Asking for a specific page always gives its exact size, even before the background pass reaches it.
+            Assert.Equal(1191, doc.GetPage(33).Width, 1);
+            for (int i = 0; i < 200 && !doc.PageSizesComplete; i++) await Task.Delay(10);
+            Assert.True(doc.PageSizesComplete);
+            var pages = doc.Pages;
+            for (int i = 0; i < 40; i++)
+            {
+                Assert.False(pages[i].IsProvisional);
+                Assert.Equal(i % 7 == 5 ? 1191 : 595, pages[i].Width, 1);
+            }
+            // A viewer attached during the background pass is told to re-layout (one attached later reads the final sizes).
+            await Task.WhenAny(sizesChanged.Task, Task.Delay(500));
+            using (var b = doc.RenderPage(12, 0.2)) Assert.NotNull(b);
+        }
+        finally { PdfDocument.ProgressiveMinExact = oldMin; PdfDocument.ProgressiveBudgetMs = oldBudget; }
+    }
+
     // ------------------------------------------------------------------ Office options
 
     [Fact]

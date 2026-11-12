@@ -83,3 +83,45 @@ Files that are mostly text and vector graphics shrink little.
 - **Default PDF app:** Windows requires the user to confirm the default in Settings. Apps can't set it silently.
 - **Crash recovery** snapshots skip documents over 300 MB, because copying them every two minutes would cost more
   than it protects. Undo still works for those documents.
+
+## i ♡ tools
+
+- **Not verified on Windows yet.** The dashboard, the tool windows, the workflow builder and Scan to PDF are compiled
+  but haven't been run. CI's `--selftest` covers:
+  - the registry and the search examples
+  - dashboard layout at several widths and scaling factors
+  - opening every tool window and the workflow builder
+
+  That needs an interactive desktop on the runner.
+- **PDF/A:**
+  - **No certified validation here.** veraPDF couldn't be run in the development environment, so results were checked
+    only by PDF Studio's own rules. Those cover the requirements the converter fixes and common failure causes, not
+    the full ISO rule set. Without veraPDF installed, PDF Studio never calls a file compliant.
+  - **Not fixed automatically:**
+    - device CMYK colour (needs a CMYK output intent, and none is bundled)
+    - transparency for PDF/A-1
+    - non-embedded CID (CJK) fonts with no installed substitute
+    - non-embedded Symbol/ZapfDingbats where no matching font is installed
+  - **Annotations without a stored appearance** are removed, and reported, because PDF/A requires one.
+- **Repair:** works on what PDFium can parse and what's left in the bytes. Heavily encrypted or compressed object
+  streams that are damaged can't be salvaged beyond their readable parts. Salvaged text from custom-encoded fonts may
+  be unreadable and is dropped.
+- **HTML to PDF:**
+  - Needs Microsoft Edge (part of Windows) or Chrome.
+  - Pages that require a login or block automation won't render.
+  - The browser runs headless with a temporary profile and a loopback-only debugging port for the duration of one
+    conversion.
+- **Excel to PDF:** selecting worksheets, orientation and fit to width need Microsoft Excel. LibreOffice converts the
+  whole workbook using its own page setup, and the result says so.
+- **Forms:**
+  - Detection covers underscore lines, empty boxes and check squares. Unusual layouts need manual placement.
+  - Created fields use Helvetica and ZapfDingbats (standard PDF fonts), so non-Latin field values may not display
+    until the viewer regenerates the appearance.
+- **Scan to PDF:**
+  - Untested: no scanner was available. It uses WIA. TWAIN-only scanners, which have no WIA driver, aren't supported.
+  - Phone import works through WIA camera devices, Phone Link, OneDrive, USB or dropped photos. There's no direct
+    phone-scanning app, which would need a companion app.
+- **Sign:**
+  - Signatures are visual. Certificate-based digital signatures aren't implemented.
+  - Requesting signatures from other people isn't supported, because it would need a third-party service.
+- **Crop:** sets the visible crop box. Content outside it stays in the file; use Redact to remove it.

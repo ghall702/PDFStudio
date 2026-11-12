@@ -93,7 +93,7 @@ public class WorkflowTests
         Assert.Equal(StepStatus.Pending, r.Steps[2].Status);
         Assert.Empty(r.Outputs);
         Assert.Empty(Directory.GetFiles(dest));
-        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "pdfstudio-workflow-*").Where(d => Directory.GetCreationTimeUtc(d) > DateTime.UtcNow.AddMinutes(-1)));
+        Assert.DoesNotContain(Directory.GetDirectories(Path.GetTempPath(), "pdfstudio-workflow-*"), d => Directory.GetCreationTimeUtc(d) > DateTime.UtcNow.AddMinutes(-1));
     }
 
     [Fact]

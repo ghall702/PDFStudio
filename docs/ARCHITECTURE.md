@@ -42,6 +42,9 @@ The WPF app is a thin shell over it.
 - **Page handles:** at most 6 page handles are kept open (an LRU).
 - **Undo:** snapshot-based. Before a content edit, the page is imported into a private "store" document. Undo swaps
   it back in. Page operations are inverse operations, and composite edits group steps.
+- **Progressive page sizes:** when the viewer opens a file, only the first pages' sizes are read before the first
+  paint. The rest are read at background priority, and the view re-lays out only if a size differs. This keeps a huge
+  file on a hard disk or network share from waiting one seek per page. `GetPage` always returns the exact size.
 - **Recycling:** PDFium caches parsed objects per document, and that memory grows as you visit pages. When a document
   has no in-memory edits and its estimated retained memory goes over a budget, it is closed and reopened in place
   (`MaybeRecycle`), between frames, on the idle housekeeping tick. Page keys survive this.

@@ -351,7 +351,7 @@ public sealed class PdfView : FrameworkElement
         Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
             if (_doc == null || _doc.IsDisposed) return;
-            if (e.Kind == PageChangeKind.Content && _pages.Count == _doc.PageCount)
+            if (e.Kind is PageChangeKind.Content or PageChangeKind.Sizes && _pages.Count == _doc.PageCount)
             {
                 _pages = _doc.Pages;
                 bool sizes = _layout == null || _pages.Select((p, i) => Math.Abs(p.Width * _zoom * PageLayout.DipPerPoint - _layout.PageRects[i].Width) > 0.5 && _layout.IsShown(i)).Any(x => x);

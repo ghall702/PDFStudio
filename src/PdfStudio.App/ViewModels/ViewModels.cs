@@ -32,7 +32,7 @@ public sealed class DocumentTab : TabViewModel, IDisposable
     {
         Document = doc;
         doc.Undo.StateChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => { OnPropertyChanged(nameof(Title)); OnPropertyChanged(nameof(IsDirty)); });
-        doc.Changed += (_, _) => { _index = null; Application.Current?.Dispatcher.BeginInvoke(() => { OnPropertyChanged(nameof(Title)); OnPropertyChanged(nameof(IsDirty)); }); };
+        doc.Changed += (_, e) => { if (e.Kind == PageChangeKind.Sizes) return; _index = null; Application.Current?.Dispatcher.BeginInvoke(() => { OnPropertyChanged(nameof(Title)); OnPropertyChanged(nameof(IsDirty)); }); };
     }
 
     public override string Title => (IsDirty ? "● " : "") + Document.DisplayName;

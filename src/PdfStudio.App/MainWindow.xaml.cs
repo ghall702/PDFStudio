@@ -187,7 +187,7 @@ public partial class MainWindow : Window
         string? password = null;
         for (int attempt = 0; attempt < 5; attempt++)
         {
-            try { return await Task.Run(() => PdfDocument.Open(path, password)); }
+            try { return await Task.Run(() => PdfDocument.Open(path, password, progressivePageSizes: true)); }
             catch (PdfPasswordRequiredException ex)
             {
                 password = Ui.Password(ex.WrongPassword ? "Incorrect password" : "Password required", $"“{System.IO.Path.GetFileName(path)}” is protected. Enter the password to open it.");

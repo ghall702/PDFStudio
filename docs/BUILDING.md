@@ -62,6 +62,12 @@ dotnet bench/PdfStudio.Bench.dll run big.pdf report.md
 publish/win-x64/PDFStudio.exe --benchmark big.pdf --out app-benchmark.json --seconds 20 --speed 3000
 ```
 
+UI self-test (i ♡ tools registry, search, dashboard layout at several widths and scaling factors, every tool window):
+
+```powershell
+publish/win-x64/PDFStudio.exe --selftest ui-selftest.json
+```
+
 `gen-photos` makes an 800 MB photo PDF and `run` runs the engine benchmark. The last command is the real-app
 benchmark: it opens a WPF window, measures, writes JSON and exits.
 

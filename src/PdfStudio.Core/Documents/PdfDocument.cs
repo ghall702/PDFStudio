@@ -26,11 +26,13 @@ public sealed class PageInfo
     /// <summary>Displayed size in points (rotation applied).</summary>
     public float Width { get; internal set; }
     public float Height { get; internal set; }
+    /// <summary>True until the real size has been read (progressive opening of huge files); the size is then a guess.</summary>
+    public bool IsProvisional { get; internal set; }
     internal PageInfo(float w, float h) { Width = w; Height = h; }
     internal PageInfo(long key, float w, float h) { Key = key; Width = w; Height = h; }
 }
 
-public enum PageChangeKind { Content, Structure, Reset }
+public enum PageChangeKind { Content, Structure, Reset, Sizes }
 
 public sealed class DocumentChangedEventArgs : EventArgs
 {
@@ -77,18 +79,32 @@ public sealed unsafe partial class PdfDocument : IDisposable
 
     // ------------------------------------------------------------------ opening
 
-    public static PdfDocument Open(string path, string? password = null)
+    /// <param name="progressivePageSizes">
+    /// Viewer opening: read the first pages' sizes now and the rest in the background (each page size is a random read
+    /// at its object's position, which on slow or cold storage costs a seek per page). Layout uses the last known size
+    /// until the real one arrives; <see cref="GetPage"/> always returns the exact size.
+    /// </param>
+    public static PdfDocument Open(string path, string? password = null, bool progressivePageSizes = false)
     {
         var src = new FileByteSource(path);
         try
         {
-            var d = OpenSource(src, password);
+            var d = OpenSource(src, password, progressivePageSizes);
             d.FilePath = Path.GetFullPath(path);
             d.DisplayName = Path.GetFileNameWithoutExtension(path);
             d.FileSize = src.Length;
             return d;
         }
         catch { src.Dispose(); throw; }
+    }
+
+    /// <summary>Opens from any byte source (benchmarks use a slowed-down source to model hard disks and network shares).</summary>
+    public static PdfDocument OpenSourceForBenchmark(PdfByteSource source, string name, bool progressivePageSizes)
+    {
+        var d = OpenSource(source, null, progressivePageSizes);
+        d.DisplayName = name;
+        d.FileSize = source.Length;
+        return d;
     }
 
     public static PdfDocument OpenBytes(byte[] data, string? password = null, string name = "Untitled document")
@@ -112,7 +128,11 @@ public sealed unsafe partial class PdfDocument : IDisposable
         return d;
     }
 
-    private static PdfDocument OpenSource(PdfByteSource src, string? password)
+    private bool _progressive;
+    internal static int ProgressiveMinExact = 16;
+    internal static int ProgressiveBudgetMs = 25;
+
+    private static PdfDocument OpenSource(PdfByteSource src, string? password, bool progressive = false)
     {
         using var g = PdfiumGate.Enter();
         var pw = PdfStrings.Utf8Z(password);
@@ -124,7 +144,7 @@ public sealed unsafe partial class PdfDocument : IDisposable
             if (err == ErrPassword) throw new PdfPasswordRequiredException(password is not null);
             throw new PdfOpenException(PdfiumLibrary.DescribeLastError(), err);
         }
-        var d = new PdfDocument { _doc = doc, _source = src, Password = password };
+        var d = new PdfDocument { _doc = doc, _source = src, Password = password, _progressive = progressive };
         d.IsEncrypted = FPDF_GetSecurityHandlerRevision(doc) >= 0;
         d.SignatureCount = FPDF_GetSignatureCount(doc);
         d.RebuildPageRegistry();
@@ -153,14 +173,74 @@ public sealed unsafe partial class PdfDocument : IDisposable
     {
         CloseAllPages();
         int n = FPDF_GetPageCount(_doc);
-        _pages.Clear();
-        _pages.Capacity = Math.Max(_pages.Capacity, n);
+        lock (_pages)
+        {
+            _pages.Clear();
+            _pages.Capacity = Math.Max(_pages.Capacity, n);
+        }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        FsSizeF last = new() { Width = 612, Height = 792 };
+        int exact = 0;
         for (int i = 0; i < n; i++)
         {
+            // Progressive: the first pages (what's on screen first) exactly, then stop after ~25 ms.
+            if (_progressive && i >= ProgressiveMinExact && sw.ElapsedMilliseconds >= ProgressiveBudgetMs) break;
             FsSizeF s;
             FPDF_GetPageSizeByIndexF(_doc, i, &s);
-            _pages.Add(new PageInfo(s.Width, s.Height));
+            lock (_pages) _pages.Add(new PageInfo(s.Width, s.Height));
+            last = s; exact++;
         }
+        if (exact == n) return;
+        lock (_pages)
+            for (int i = exact; i < n; i++) _pages.Add(new PageInfo(last.Width, last.Height) { IsProvisional = true });
+        PageSizesComplete = false;
+        _ = Task.Run(FillProvisionalSizes);
+    }
+
+    /// <summary>Background: reads the remaining page sizes in small batches (below on-screen work), then re-lays out if any differed.</summary>
+    private void FillProvisionalSizes()
+    {
+        List<(PageInfo info, int index)> todo;
+        lock (_pages) todo = _pages.Select((p, i) => (p, i)).Where(x => x.p.IsProvisional).ToList();
+        bool changed = false;
+        int since = 0;
+        for (int k = 0; k < todo.Count && !_disposed; k += 24)
+        {
+            using (var g = PdfiumGate.Enter(GatePriority.Prefetch))
+            {
+                if (_disposed) return;
+                foreach (var (info, hint) in todo.Skip(k).Take(24))
+                {
+                    if (!info.IsProvisional) continue;
+                    int idx;
+                    lock (_pages) idx = hint < _pages.Count && _pages[hint] == info ? hint : -1;
+                    if (idx < 0) idx = IndexOf(info.Key); // pages were reordered meanwhile
+                    if (idx < 0) continue;
+                    FsSizeF s;
+                    FPDF_GetPageSizeByIndexF(_doc, idx, &s);
+                    if (Math.Abs(s.Width - info.Width) > 0.01f || Math.Abs(s.Height - info.Height) > 0.01f) { info.Width = s.Width; info.Height = s.Height; changed = true; since++; }
+                    info.IsProvisional = false;
+                }
+            }
+            if (since > 0 && k % 480 == 456) { RaiseChanged(PageChangeKind.Sizes); since = 0; }
+        }
+        if (changed && !_disposed) RaiseChanged(PageChangeKind.Sizes);
+        PageSizesComplete = true;
+    }
+
+    /// <summary>False while page sizes are still being read in the background (progressive opening).</summary>
+    public bool PageSizesComplete { get; private set; } = true;
+
+    private void EnsureExactSize(PageInfo info)
+    {
+        using var g = PdfiumGate.Enter(GatePriority.Interactive);
+        if (!info.IsProvisional || _disposed) return;
+        int idx = IndexOf(info.Key);
+        if (idx < 0) return;
+        FsSizeF s;
+        FPDF_GetPageSizeByIndexF(_doc, idx, &s);
+        info.Width = s.Width; info.Height = s.Height;
+        info.IsProvisional = false;
     }
 
     // ------------------------------------------------------------------ page registry
@@ -169,7 +249,13 @@ public sealed unsafe partial class PdfDocument : IDisposable
 
     public IReadOnlyList<PageInfo> Pages { get { lock (_pages) return _pages.ToArray(); } }
 
-    public PageInfo GetPage(int index) { lock (_pages) return _pages[index]; }
+    public PageInfo GetPage(int index)
+    {
+        PageInfo info;
+        lock (_pages) info = _pages[index];
+        if (info.IsProvisional) EnsureExactSize(info);
+        return info;
+    }
 
     public int IndexOf(long pageKey)
     {

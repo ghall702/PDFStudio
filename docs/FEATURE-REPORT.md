@@ -2,7 +2,7 @@
 
 **How to read this.** Each feature is marked by the strongest evidence that exists for it:
 
-- **Tested:** covered by an automated proof test on real documents (`tests/PdfStudio.Core.Tests`, 31 tests, all
+- **Tested:** covered by an automated proof test on real documents (`tests/PdfStudio.Core.Tests`, 53 tests, all
   passing). Outputs are checked by re-opening them, re-extracting text and pixels, and validating schemas.
 - **Measured:** covered by the benchmark harness; see [BENCHMARKS.md](BENCHMARKS.md).
 - **Built:** implemented in the WPF app, compiling with no errors, and wired to the tested engine code, but **not yet
@@ -19,6 +19,7 @@
 | Lazy rendering, bounded adaptive caches, prefetch, cancellation of stale renders | Tested · Measured |
 | Scrolling takes priority over OCR, compression, AI and thumbnails (priority gate) | Measured |
 | 800 MB / 683-page PDF: 12.7 ms open, 106 ms to first page, flat memory with recycling | Measured |
+| Progressive page sizes for huge files on slow storage (first page sharp in 0.41 s instead of 5.8 s at 8 ms/read) | Tested · Measured |
 | Outline (bookmarks) and page labels; links; search with highlights | Tested (engine) · Built |
 | Tabs, recents with thumbnails, session restore, dark and light themes following Windows | Built |
 
@@ -102,3 +103,40 @@
 | Background task manager (progress, cancel, outputs) | Built |
 | Keyboard shortcuts | Built (fixed set; see limitations) |
 | Update check (GitHub releases, once a day, optional) | Built |
+
+## i ♡ tools (see [TOOLS.md](TOOLS.md))
+
+| Feature | Status |
+|---|---|
+| i ♡ tools button (document toolbar, Home, Ctrl+T) and dashboard tab | Built (self-test in CI) |
+| Central tool registry: 32 tools, stable ids, categories, keywords, capabilities, entry points | Built (self-test: unique ids, every non-interactive tool has a window, every workflow step exists) |
+| Search with synonyms (“compress”, “word”, “images”), category filters, favourites, recents | Built (self-test checks the three example searches) |
+| Contextual suggestions from lightweight inspection of the open document | Built |
+| Drag files onto a tool card or workflow card | Built |
+| Responsive cards, light and dark themes, keyboard access | Built (self-test checks nothing is cut off at 640/800/1024/1600 px and at 125%/150% scaling) |
+| Shared tool window: files, thumbnails, passwords, reorder, options, preview, estimates, progress, cancel, results | Built |
+| Merge with per-file page ranges | Tested |
+| Split: ranges, extract to one file, every page, groups; ZIP | Tested |
+| Rotate (batch), Page Numbers (styles, exclusions, position, font, colour) with preview | Tested (engine) · Built (UI) |
+| Compress: three presets plus custom, estimate/actual sizes, batch | Tested (engine) · Built (UI) |
+| Repair: analysis, xref rebuild, junk/EOF fixes, per-page recovery, salvage, report; never overwrites | Tested (truncated, prefixed, broken xref, 60% truncated, structure destroyed) |
+| PDF/A-1b/2b/2u/3b conversion with validation; not called compliant without veraPDF | Tested (internal rule checks on a Word export and a ReportLab file with non-embedded fonts, text and appearance preserved); veraPDF not run here |
+| PDF to Word / Excel / PowerPoint (editable or exact pictures) | Tested (Word/Excel/PowerPoint schema-valid and editable) · Built (exact pictures) |
+| Layout analysis uses vector bullets and ruled tables | Tested (Chromium-made PDF: lists and table recovered) |
+| Word / PowerPoint (selected slides) / Excel (sheets, orientation, fit) to PDF | Tested (selected slides via LibreOffice) · Built (Excel options need Microsoft Excel) |
+| PDF to JPG: pages and embedded images | Tested |
+| JPG to PDF: order, paper, orientation, margins, fit or fill | Tested (engine) · Built (fill option) |
+| HTML to PDF via the installed browser, paper/margins/orientation | Tested (Chromium on Linux; Edge on Windows in CI) |
+| PDF to Markdown: headings, lists, tables, links, images, OCR | Tested |
+| Watermark: text/image, position, font, colour, opacity, rotation, pages, preview | Tested (position and font) · Built (UI) |
+| Crop PDF: visual region or margins; page scope; undo | Built |
+| PDF Forms: detect fields, add text/check box/radio/drop-down, fill, save fillable copy | Tested (detection on a ReportLab flat form; created fields filled through PDFium and saved) · Built (placement UI) |
+| Compare: side by side plus a report (.docx/.md/.txt) | Tested (report is a valid, editable Word document) |
+| Unlock (password required, no bypass) / Protect | Tested |
+| Sign: DPAPI-encrypted saved signatures, delete | Built |
+| Redact: separate redacted copy by default | Built (redaction itself Tested) |
+| Scan to PDF: WIA flatbed/feeder/duplex, colour, dpi, manufacturer dialog, camera import, review, OCR | Built (no scanner available here) |
+| OCR PDF: searchable PDF, Word, text; batch | Tested (engine) · Built (UI) |
+| AI Summarizer, Translate with side-by-side review | Built (existing AI features) |
+| Workflow engine: 24 steps, 6 templates, save/rename/duplicate/delete, batch, per-step progress, cancel, errors | Tested (order, batch, failure leaves nothing behind, cancellation, OCR, storage) |
+| Visual workflow builder and runner | Built |

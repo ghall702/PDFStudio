@@ -31,6 +31,13 @@ MVVM) and Google's PDFium engine. No Electron, no web view.
   - light and dark themes that follow Windows
   - Finder for Windows integration: file picker, reveal, colour tags
   - a 14-category Settings window.
+- **i ♡ tools:** every PDF tool in one dashboard (Ctrl+T), with search, filters, favourites, suggestions and drag
+  and drop.
+  - Merge, split, organise, rotate, page numbers, compress, repair, PDF/A
+  - Office and image conversions, HTML to PDF, PDF to Markdown
+  - Watermark, crop, forms (with field detection), compare, unlock, protect, sign, redact
+  - Scan to PDF, OCR, AI summaries and translation
+  - **Reusable workflows** that chain these tools together.
 
 ## Documentation
 
@@ -39,6 +46,7 @@ MVVM) and Google's PDFium engine. No Electron, no web view.
 | [docs/BUILDING.md](docs/BUILDING.md) | Build, test, publish, installer |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the engine, renderer and UI fit together; performance design |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | Measured performance and memory, and how to reproduce |
+| [docs/TOOLS.md](docs/TOOLS.md) | i ♡ tools: every tool, workflows, design and performance |
 | [docs/AI.md](docs/AI.md) | OpenAI integration, model policy, privacy, costs |
 | [docs/PRESENTATIONS.md](docs/PRESENTATIONS.md) | The presentation generator |
 | [docs/FINDER.md](docs/FINDER.md) | Finder for Windows integration |
