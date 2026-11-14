@@ -94,6 +94,7 @@ jobs:
 
       - name: Commit screenshots
         if: steps.shots.outcome == 'success'
+        continue-on-error: true   # never block the release over a screenshot commit
         shell: pwsh
         run: |
           git config user.name "github-actions[bot]"
@@ -102,6 +103,8 @@ jobs:
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) {
             git commit -m "Update screenshots for ${{ steps.v.outputs.version }}"
+            # The branch may have moved while the release built.
+            git pull --rebase origin ${{ github.ref_name }}
             git push origin HEAD:${{ github.ref_name }}
           }
 
