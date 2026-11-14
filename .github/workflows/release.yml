@@ -81,8 +81,10 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
+          # Hosted runners default to 1024×768, which clamps the window; ask for 1080p.
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Warning "Couldn't change resolution: $_" }
           New-Item -ItemType Directory -Force docs/screenshots | Out-Null
-          $p = Start-Process publish/win-x64/PDFStudio.exe -ArgumentList '--screenshots', "$PWD/docs/screenshots", "$PWD/tests/assets/word_export.pdf", "$PWD/tests/assets/reportlab.pdf" -PassThru
+          $p = Start-Process publish/win-x64/PDFStudio.exe -ArgumentList '--screenshots', "$PWD/docs/screenshots", "$PWD/docs/sample/Annual-Review.pdf" -PassThru
           # The app has its own 180 s watchdog; this is a backstop.
           if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Warning "Screenshot run timed out" }
           if (Test-Path docs/screenshots/progress.txt) { Get-Content docs/screenshots/progress.txt; Remove-Item docs/screenshots/progress.txt }

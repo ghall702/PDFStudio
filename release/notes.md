@@ -1,11 +1,15 @@
-## PDF Studio for Windows 1.0.1
+## PDF Studio for Windows 1.0.2
 
-**Fixes 1.0.0, which installed but wouldn't open.** The main window's icon wasn't compiled into the app, so the window
-failed to load, and the app kept running invisibly. Every later launch, including opening a PDF, was handed to that
-invisible copy. If you installed 1.0.0, end any `PDFStudio.exe` in Task Manager, then run this installer over it.
+**Fixes**
 
-Startup failures now show an error message and exit instead of hiding. Every release build is also launched on
-Windows with a PDF and must open a window, or the release isn't published.
+- After switching to the page grid, Edit mode or another tab and back, the document view could jump to the wrong
+  page or show an empty grey area. Newly opened documents could also start on page 2.
+- Step names in the workflow builder showed as boxes.
+
+**From 1.0.1:** fixes 1.0.0, which installed but wouldn't open. If you still have 1.0.0, end any `PDFStudio.exe` in
+Task Manager before installing.
+
+Every release build is launched on Windows with a PDF and must open a window with no errors, or it isn't published.
 
 A native Windows 11 PDF editor with the feel of PDF Expert for macOS. Built with WPF, .NET 8 and PDFium. No Electron,
 no web view.

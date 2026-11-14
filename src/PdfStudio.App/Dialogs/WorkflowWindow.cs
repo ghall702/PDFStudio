@@ -218,7 +218,13 @@ public sealed class WorkflowWindow : Window
                 dp.Children.Add(tools);
             }
             var info = new StackPanel();
-            info.Children.Add(new TextBlock { Text = (type?.Glyph ?? "") + "  " + (type?.Title ?? step.Type), FontFamily = new FontFamily("Segoe Fluent Icons, " + ((FontFamily)Application.Current.FindResource("UiFont")).Source), FontWeight = FontWeights.SemiBold, Foreground = R("TextPrimary") });
+            // Icon and title in separate runs: the icon font maps ordinary letters to placeholder glyphs, so a combined
+            // font family drew the title as boxes.
+            var heading = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = R("TextPrimary") };
+            if (!string.IsNullOrEmpty(type?.Glyph))
+                heading.Inlines.Add(new System.Windows.Documents.Run(type!.Glyph + "  ") { FontFamily = (FontFamily)Application.Current.FindResource("IconFont"), FontWeight = FontWeights.Normal, BaselineAlignment = BaselineAlignment.Center });
+            heading.Inlines.Add(new System.Windows.Documents.Run(type?.Title ?? step.Type));
+            info.Children.Add(heading);
             var summary = type?.Summarise(step) ?? "";
             if (summary.Length > 0) info.Children.Add(new TextBlock { Text = summary, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = R("TextSecondary"), Margin = new Thickness(0, 2, 0, 0) });
             else if (type != null) info.Children.Add(new TextBlock { Text = type.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = R("TextSecondary"), Margin = new Thickness(0, 2, 0, 0) });

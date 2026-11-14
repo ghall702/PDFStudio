@@ -443,7 +443,9 @@ public static class Screenshots
                 win.UpdateLayout();
                 var root = (FrameworkElement)win.Content;
                 int pw = (int)Math.Ceiling(root.ActualWidth), ph = (int)Math.Ceiling(root.ActualHeight);
-                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
+                // 2× pixels so the images stay sharp on high-DPI screens and in the README.
+                const double scale = 2;
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(pw * scale), (int)(ph * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
                 // Paint the window background first (content may be transparent at the edges).
                 var dv = new DrawingVisual();
                 using (var dc = dv.RenderOpen()) dc.DrawRectangle(win.Background ?? Brushes.White, null, new Rect(0, 0, pw, ph));
@@ -452,31 +454,40 @@ public static class Screenshots
                 File.WriteAllBytes(System.IO.Path.Combine(outDir, name + ".png"), WpfBitmaps.ToPng(rtb));
                 Step("saved " + name);
             }
+            // Waits until every visible page shows its exact bitmap (not a stand-in or blank paper).
+            async Task Sharp()
+            {
+                await Idle(300);
+                var view = w.CurrentView?.View;
+                for (int i = 0; i < 100 && view != null; i++) { var q = view.VisibleQuality(); if (q.visible > 0 && q.exact == q.visible) break; await Task.Delay(100); }
+                await Idle(400);
+            }
             ThemeService.Apply(Core.Services.ThemeMode.Light);
             w.WindowState = WindowState.Normal;
             w.Left = 0; w.Top = 0; w.Width = 1440; w.Height = 900;
             await Idle(800);
             Save(w, "01-home");
 
-            // Sample document: the inputs merged into one well-named PDF.
+            // Sample document: a single input is used as is (under a friendly name); several are merged.
             string? sample = null;
             if (inputs.Count > 0)
             {
-                sample = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Mud Kitchen Guide.pdf");
-                Step("merge"); Core.Tools.PageTools.Merge(inputs, sample);
+                sample = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Annual Review 2026.pdf");
+                Step("prepare sample");
+                if (inputs.Count == 1) File.Copy(inputs[0], sample, overwrite: true);
+                else Core.Tools.PageTools.Merge(inputs, sample);
                 Step("open");
                 await Task.WhenAny(w.OpenFilesAsync(new[] { sample }), Task.Delay(20000));
-                var view = w.CurrentView?.View;
-                for (int i = 0; i < 100 && view != null; i++) { var q = view.VisibleQuality(); if (q.visible > 0 && q.exact == q.visible) break; await Task.Delay(100); }
-                await Idle(600);
+                await Sharp();
                 Save(w, "02-document");
                 w.CurrentView?.SetMode(ViewModels.DocumentMode.Pages);
                 await Idle(1500);
                 Save(w, "03-page-grid");
                 w.CurrentView?.SetMode(ViewModels.DocumentMode.Edit);
-                await Idle(800);
+                await Sharp();
                 Save(w, "04-edit-mode");
                 w.CurrentView?.SetMode(ViewModels.DocumentMode.Read);
+                await Sharp();
             }
             Step("dashboard"); w.OpenToolsDashboard();
             await Idle(1200);
@@ -509,7 +520,7 @@ public static class Screenshots
             Step("dark"); ThemeService.Apply(Core.Services.ThemeMode.Dark);
             await Idle(800);
             Save(w, "10-i-love-tools-dark");
-            if (w.LastDocument is { } doc) { w.Select(doc); await Idle(1200); Save(w, "11-document-dark"); }
+            if (w.LastDocument is { } doc) { w.Select(doc); await Sharp(); Save(w, "11-document-dark"); }
         }
         catch (Exception ex) { File.WriteAllText(System.IO.Path.Combine(outDir, "error.txt"), "Failed at step: " + step + "\n" + ex); code = 1; }
         Step("done");

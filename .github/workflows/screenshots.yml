@@ -1,0 +1,56 @@
+name: Screenshots
+
+# Captures README screenshots from the real app on Windows and commits them to docs/screenshots.
+# Publishes nothing: no release, no installer. Manual only (releases capture screenshots themselves).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  screenshots:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish (win-x64)
+        run: dotnet publish src/PdfStudio.App -c Release -r win-x64 --self-contained true -o publish/win-x64
+
+      - name: Capture
+        shell: pwsh
+        run: |
+          # Hosted runners default to 1024×768, which clamps the window; ask for 1080p.
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Warning "Couldn't change resolution: $_" }
+          Remove-Item docs/screenshots/*.png -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force docs/screenshots | Out-Null
+          $p = Start-Process publish/win-x64/PDFStudio.exe -ArgumentList '--screenshots', "$PWD/docs/screenshots", "$PWD/docs/sample/Annual-Review.pdf" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Warning "Screenshot run timed out" }
+          if (Test-Path docs/screenshots/progress.txt) { Get-Content docs/screenshots/progress.txt; Remove-Item docs/screenshots/progress.txt }
+          if (Test-Path docs/screenshots/error.txt) { Get-Content docs/screenshots/error.txt; Remove-Item docs/screenshots/error.txt; throw "Screenshot run incomplete" }
+          Get-ChildItem docs/screenshots
+          if (@(Get-ChildItem docs/screenshots/*.png).Count -lt 11) { throw "Too few screenshots" }
+
+      - name: Commit screenshots
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs/screenshots
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Update screenshots"
+            git pull --rebase origin ${{ github.ref_name }}
+            git push origin HEAD:${{ github.ref_name }}
+          }

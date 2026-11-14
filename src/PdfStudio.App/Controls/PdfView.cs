@@ -108,7 +108,15 @@ public sealed class PdfView : FrameworkElement
         _scrollbarFade = new DispatcherTimer(TimeSpan.FromMilliseconds(900), DispatcherPriority.Background, (_, _) => { _scrollbarFade.Stop(); StartAnimation(); }, Dispatcher);
         Loaded += (_, _) => HookHorizontalWheel();
         Unloaded += (_, _) => { UnhookFrame(); _hwnd?.RemoveHook(WndProc); _hwnd = null; };
-        SizeChanged += (_, e) => { Rebuild(keepAnchor: true); RequestRenders(); };
+        // A collapsed view (page grid, another tab) is 0×0. Laying out at that size and anchoring from it later moved
+        // the view to the wrong page or past the end, so degenerate sizes keep the last real layout.
+        SizeChanged += (_, e) =>
+        {
+            if (!HasRealSize) return;
+            Rebuild(keepAnchor: _layoutFromRealSize);
+            RequestRenders();
+        };
+        IsVisibleChanged += (_, _) => { if (IsVisible && HasRealSize) { UpdatePageVisuals(force: true); RequestRenders(); } };
         Background = Brushes.Transparent;
     }
 
@@ -157,9 +165,15 @@ public sealed class PdfView : FrameworkElement
 
     // ------------------------------------------------------------------ layout
 
+    private bool HasRealSize => ActualWidth >= 1 && ActualHeight >= 1;
+    private bool _layoutFromRealSize;
+
     private void Rebuild(bool keepAnchor)
     {
-        if (_doc == null || _doc.IsDisposed) { _layout = null; ClearPageVisuals(); DrawChrome(); return; }
+        if (_doc == null || _doc.IsDisposed) { _layout = null; _layoutFromRealSize = false; ClearPageVisuals(); DrawChrome(); return; }
+        // Hidden: keep the current layout; SizeChanged rebuilds when the view has a real size again.
+        if (!HasRealSize && _layout != null && _layoutFromRealSize && _layout.PageRects.Length == _doc.Pages.Count) return;
+        if (!_layoutFromRealSize) keepAnchor = false;
         // Anchor: the content point at the viewport centre (page + fraction), restored after relayout.
         (int page, double fx, double fy)? anchor = null;
         if (keepAnchor && _layout != null && _pages.Count > 0) anchor = AnchorAt(new Point(ActualWidth / 2, ActualHeight / 2));
@@ -169,6 +183,7 @@ public sealed class PdfView : FrameworkElement
         if (_fit == FitMode.Width) _zoom = PageLayout.FitWidthZoom(_pages, w, _mode);
         else if (_fit == FitMode.Page) _zoom = PageLayout.FitPageZoom(_pages, Math.Clamp(CurrentPageSafe(), 0, _pages.Count - 1), w, Math.Max(200, ActualHeight), _mode);
         _layout = PageLayout.Build(_pages, _mode, _zoom, w, Math.Clamp(_anchorPage, 0, _pages.Count - 1), CoverAlone);
+        _layoutFromRealSize = HasRealSize;
         if (anchor is { } a) RestoreAnchor(a, new Point(ActualWidth / 2, ActualHeight / 2));
         ClampOffsets();
         _targetX = _offX; _targetY = _offY;
